@@ -1,0 +1,17 @@
+import { SceneWorld } from './world/SceneWorld';
+import { TelemetryHUD } from './ui/TelemetryHUD';
+import { ProjectDrawer } from './ui/ProjectDrawer';
+import { Recruiter2DView } from './ui/Recruiter2DView';
+
+export function App() {
+  return (
+    <main className="relative w-full h-full overflow-hidden">
+      <SceneWorld />
+      <TelemetryHUD />
+      <ProjectDrawer />
+      <Recruiter2DView />
+    </main>
+  );
+}
+
+export default App;
