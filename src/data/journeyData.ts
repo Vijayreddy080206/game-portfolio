@@ -7,8 +7,12 @@ export interface LandmarkItem {
   subtitle: string;
   zone: string;
   category: LandmarkCategory;
+  /** Dedicated pull-off parking bay center [x, z] (kept clear of active road lanes) */
   coords: [number, number];
+  /** Offset from pad coords to building center [dx, dz] */
   buildingOffset: [number, number];
+  /** Offset from pad coords to 3D in-world billboard [dx, dz] */
+  billboardOffset: [number, number];
   accentColor: string;
   techStack: string[];
   metrics: string[];
@@ -61,8 +65,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Monte Carlo Tree Search & Real-Time Telemetry Voice Race Engineer',
     zone: 'Center Pit Lane',
     category: 'project',
-    coords: [0, 6],
-    buildingOffset: [12, 0],
+    coords: [8.5, 6],
+    buildingOffset: [8.5, 0],
+    billboardOffset: [2.6, -5.0],
     accentColor: '#E10600',
     techStack: ['Python', 'FastF1', 'MCTS', 'WebSockets', 'F1 24 Telemetry', 'Voice AI'],
     metrics: ['MCTS Pit-Window Rollouts', 'Live UDP Telemetry', 'Voice AI "GP"'],
@@ -74,7 +79,7 @@ export const LANDMARKS: LandmarkItem[] = [
       'Integrates "GP", an interactive voice race engineer delivering crisp strategic radio calls directly during stints.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Copy Vijay, box on the Center Pit Apron to inspect the F1 MCTS Strategy Engine.',
+    gpRadioLine: 'GP: Copy Vijay, pull into the Pit Bay to inspect the F1 MCTS Strategy Engine.',
   },
   {
     id: 'hospital-ml',
@@ -83,8 +88,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Clinical Readmission Risk Modeling & Subgroup Fairness Auditing',
     zone: 'Center-West Med-Lab',
     category: 'project',
-    coords: [-20, 12],
-    buildingOffset: [0, -10],
+    coords: [-20, 4.8],
+    buildingOffset: [0, -7.8],
+    billboardOffset: [5.2, -1.5],
     accentColor: '#14B8A6',
     techStack: [
       'Python',
@@ -112,8 +118,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Production Microservice RAG Engine with PII Scrubbing & CI/CD',
     zone: 'West Knowledge Dome',
     category: 'project',
-    coords: [-48, -6],
-    buildingOffset: [-11, 0],
+    coords: [-54.5, -6],
+    buildingOffset: [-8.5, 0],
+    billboardOffset: [-2.4, 5.4],
     accentColor: '#06B6D4',
     techStack: [
       'Gemini API',
@@ -144,8 +151,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Cyclic LangGraph Multi-Agent Scriptwriting & Production Workflow',
     zone: 'North-West Studio',
     category: 'project',
-    coords: [-42, -32],
-    buildingOffset: [-13, -5],
+    coords: [-54.5, -32],
+    buildingOffset: [-8.5, 0],
+    billboardOffset: [-2.4, 5.4],
     accentColor: '#EF4444',
     techStack: ['LangGraph', 'Pydantic v2', 'FastAPI', 'SQLite', 'React 19'],
     metrics: ['Cyclic LangGraph', 'Pydantic v2 Schemas', 'SQLite Persistence'],
@@ -166,8 +174,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Automated Multi-Custodian Portfolio Reconciliation & Power BI Suite',
     zone: 'East Financial District',
     category: 'project',
-    coords: [48, -6],
-    buildingOffset: [11, 0],
+    coords: [54.5, -6],
+    buildingOffset: [8.5, 0],
+    billboardOffset: [2.4, 5.4],
     accentColor: '#3B82F6',
     techStack: ['Python', 'MySQL', 'Power BI', 'DAX', 'Excel Power Query'],
     metrics: ['UHNI Wealth MIS', 'Automated Reconciliation', 'DAX Executive KPIs'],
@@ -179,7 +188,7 @@ export const LANDMARKS: LandmarkItem[] = [
       'Eliminates manual spreadsheet friction with repeatable Excel Power Query ETL templates.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Box at Ionic Pulse Tower to inspect the UHNI Wealth MIS & Reconciliation Suite.',
+    gpRadioLine: 'GP: Pull into the Ionic Pulse bay to inspect the UHNI Wealth MIS & Reconciliation Suite.',
   },
   {
     id: 'hoshitha-boutique',
@@ -188,8 +197,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'End-to-End MERN E-Commerce Platform Deployed on Vercel + Render',
     zone: 'North-East Market',
     category: 'project',
-    coords: [42, -32],
-    buildingOffset: [13, -5],
+    coords: [54.5, -32],
+    buildingOffset: [8.5, 0],
+    billboardOffset: [2.4, 5.4],
     accentColor: '#F43F5E',
     techStack: ['React', 'Vite', 'Tailwind CSS', 'Node.js', 'Express', 'MongoDB', 'bcrypt'],
     metrics: ['Vercel + Render Live', 'bcrypt Auth', 'Full-Stack MERN'],
@@ -210,8 +220,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Full Engineering Menu: Data Science, AI Agents & Full-Stack Web',
     zone: 'South-West Pit Stop',
     category: 'hub',
-    coords: [-24, 48],
-    buildingOffset: [0, 11],
+    coords: [-24, 55.8],
+    buildingOffset: [0, 7.8],
+    billboardOffset: [5.4, 1.4],
     accentColor: '#F59E0B',
     techStack: [
       'Python',
@@ -250,8 +261,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'IEEE Deep Learning Cryptanalysis Paper, Certs & 200k+ Row Analytics',
     zone: 'West-South Dhaba',
     category: 'hub',
-    coords: [-46, 22],
-    buildingOffset: [-13, 0],
+    coords: [-54.5, 22],
+    buildingOffset: [-8.5, 0],
+    billboardOffset: [-2.4, 5.4],
     accentColor: '#EA580C',
     techStack: [
       'IEEE Co-Author',
@@ -278,8 +290,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Governance, Athletics & Operations Leadership at NIIT University',
     zone: 'East-South Kiosk',
     category: 'hub',
-    coords: [46, 22],
-    buildingOffset: [13, 0],
+    coords: [54.5, 22],
+    buildingOffset: [8.5, 0],
+    billboardOffset: [2.4, 5.4],
     accentColor: '#D97706',
     techStack: [
       'Election Head',
@@ -306,8 +319,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'B.Tech CSE (Data Science) · Connect, Download CV & Play Volleyball',
     zone: 'North Campus Plaza',
     category: 'finale',
-    coords: [0, -56],
-    buildingOffset: [0, -10],
+    coords: [-6.5, -56],
+    buildingOffset: [6.5, -8.5],
+    billboardOffset: [-5.2, -2.5],
     accentColor: '#22C55E',
     techStack: ['Data Science', 'Data Analytics', 'AI/ML Engineering', 'Full-Stack MERN'],
     metrics: ['NIIT University', 'AP 04 → Rajasthan', 'Open for Roles'],
@@ -342,7 +356,8 @@ export const SKILLS_GROUPS = [
   },
 ];
 
-export const PIT_SWAP_COORDS: [number, number] = [-10, 6];
+export const PIT_SWAP_COORDS: [number, number] = [-9.5, 6];
 export const SPEED_TRAP_COORDS: [number, number] = [0, 18];
-export const SPAWN_COORDS: [number, number, number] = [0, 0.85, 56];
+export const SPAWN_COORDS: [number, number, number] = [0, 0.95, 56];
 export const VOLLEYBALL_CENTER: [number, number] = [23, -58];
+export const BOWLING_CENTER: [number, number] = [24, 24];

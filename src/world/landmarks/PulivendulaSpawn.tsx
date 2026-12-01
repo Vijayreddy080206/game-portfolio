@@ -5,6 +5,8 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL, type VoxelBox } from '../../engine/voxelBuilder';
 import { useWorldStore } from '../../store/useWorldStore';
 
+const STATIC_OBSTACLE_USER_DATA = { isStaticObstacle: true };
+
 function createStartBannerTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -84,7 +86,7 @@ export function PulivendulaSpawn() {
 
   return (
     <group>
-      <RigidBody type="fixed" colliders={false}>
+      <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
         <CuboidCollider args={[0.9, 2.2, 0.9]} position={[-5.8, 2.2, 64.5]} />
         <CuboidCollider args={[0.9, 2.2, 0.9]} position={[5.8, 2.2, 64.5]} />
         <CuboidCollider args={[0.8, 0.7, 0.8]} position={[-7.8, 0.7, 57]} />

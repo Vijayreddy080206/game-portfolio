@@ -12,6 +12,10 @@ class SoundEngine {
   private lastPopMs = 0;
   private lastBoingMs = 0;
   private lastBoostMs = 0;
+  private lastThudMs = 0;
+  private lastHornMs = 0;
+  private lastRampMs = 0;
+  private lastPinMs = 0;
 
   public unlock() {
     if (this.unlocked) {
@@ -33,7 +37,6 @@ class SoundEngine {
       master.gain.value = this.muted ? 0 : 0.35;
       master.connect(ctx.destination);
 
-      // Engine synthesizer (warm low-pass filtered oscillator pair)
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = 180;
@@ -147,6 +150,105 @@ class SoundEngine {
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.1);
+  }
+
+  public playObstacleThud(intensity = 1) {
+    if (!this.unlocked || !this.ctx || !this.masterGain || this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastThudMs < 140) return;
+    this.lastThudMs = nowMs;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
+
+    const vol = Math.min(0.32, 0.16 * intensity);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  public playHorn(vehicleType: VehicleType) {
+    if (!this.unlocked || !this.ctx || !this.masterGain || this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastHornMs < 240) return;
+    this.lastHornMs = nowMs;
+
+    const now = this.ctx.currentTime;
+    const freqs = vehicleType === 'f1' ? [523.25, 659.25] : [392.0, 493.88];
+    freqs.forEach((f) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+
+      filter.type = 'lowpass';
+      filter.frequency.value = 1150;
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.11, now + 0.02);
+      gain.gain.setValueAtTime(0.11, now + 0.13);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    });
+  }
+
+  public playRampJump() {
+    if (!this.unlocked || !this.ctx || !this.masterGain || this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastRampMs < 350) return;
+    this.lastRampMs = nowMs;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.18);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.21);
+  }
+
+  public playPinStrike() {
+    if (!this.unlocked || !this.ctx || !this.masterGain || this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastPinMs < 55) return;
+    this.lastPinMs = nowMs;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(420 + Math.random() * 180, now);
+    osc.frequency.exponentialRampToValueAtTime(160, now + 0.075);
+
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.085);
   }
 
   public playBoostWhoosh() {

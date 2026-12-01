@@ -4,6 +4,7 @@ import {
   FileText,
   Flame,
   Gauge,
+  Megaphone,
   Moon,
   Radio,
   RotateCcw,
@@ -14,9 +15,9 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import { LANDMARKS, PIT_SWAP_COORDS } from '../data/journeyData';
+import { BOWLING_CENTER, LANDMARKS, PIT_SWAP_COORDS } from '../data/journeyData';
 import { useWorldStore } from '../store/useWorldStore';
-import { driveInput } from '../engine/inputState';
+import { cameraBumpState, driveInput, liveVehiclePose, shockwaveState } from '../engine/inputState';
 import { soundEngine } from '../engine/SoundEngine';
 
 export function TelemetryHUD() {
@@ -325,6 +326,20 @@ export function TelemetryHUD() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playHorn(vehicleType);
+                    shockwaveState.nonce += 1;
+                    shockwaveState.x = liveVehiclePose.x;
+                    shockwaveState.z = liveVehiclePose.z;
+                    cameraBumpState.intensity = Math.max(cameraBumpState.intensity, 0.25);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500/90 text-slate-950 font-mono-tech text-xs font-bold"
+                >
+                  HORN
+                </button>
+                <button
+                  type="button"
                   onClick={() => triggerReset()}
                   className="px-3.5 py-2 rounded-xl bg-slate-900/80 border border-white/15 text-slate-200 font-mono-tech text-xs"
                 >
@@ -357,6 +372,24 @@ export function TelemetryHUD() {
                   </kbd>
                   <span className="text-slate-400">Drift</span>
                 </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playHorn(vehicleType);
+                    shockwaveState.nonce += 1;
+                    shockwaveState.x = liveVehiclePose.x;
+                    shockwaveState.z = liveVehiclePose.z;
+                    cameraBumpState.intensity = Math.max(cameraBumpState.intensity, 0.25);
+                  }}
+                  className="flex items-center gap-1 text-slate-300 hover:text-amber-300 cursor-pointer"
+                  title="Horn & Radial Shockwave (H)"
+                >
+                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-[11px]">
+                    H
+                  </kbd>
+                  <Megaphone className="w-3 h-3" />
+                </button>
                 <button
                   type="button"
                   onClick={() => triggerReset()}
@@ -433,7 +466,7 @@ export function TelemetryHUD() {
             <button
               type="button"
               onClick={() => {
-                requestTeleport([PIT_SWAP_COORDS[0], 0.85, PIT_SWAP_COORDS[1] + 2]);
+                requestTeleport([PIT_SWAP_COORDS[0], 0.95, PIT_SWAP_COORDS[1] + 2]);
                 triggerGpRadio('GP: Teleported to Pit-Box Vehicle Swap.');
               }}
               onMouseEnter={() => setHoveredMapId('Pit Swap (Ducati ↔ F1)')}
@@ -446,6 +479,23 @@ export function TelemetryHUD() {
               title="Teleport to Pit-Box Swap"
             />
 
+            {/* Voxel Bowling Alley mini-map marker */}
+            <button
+              type="button"
+              onClick={() => {
+                requestTeleport([BOWLING_CENTER[0] - 8, 0.95, BOWLING_CENTER[1]]);
+                triggerGpRadio('GP: Teleported to NH-44 Voxel Bowling Lawn!');
+              }}
+              onMouseEnter={() => setHoveredMapId('Voxel Bowling')}
+              onMouseLeave={() => setHoveredMapId(null)}
+              style={{
+                left: mapPct(BOWLING_CENTER[0]),
+                top: mapPct(BOWLING_CENTER[1]),
+              }}
+              className="absolute -translate-x-1/2 -translate-y-1/2 w-2 h-2 rotate-45 bg-rose-400 border border-slate-950 hover:scale-150 transition-transform cursor-pointer"
+              title="Teleport to Voxel Bowling"
+            />
+
             {/* 10 Clickable Landmark Dots */}
             {LANDMARKS.map((lm) => {
               const visited = discoveredIds.includes(lm.id);
@@ -456,7 +506,7 @@ export function TelemetryHUD() {
                   onClick={() => {
                     soundEngine.unlock();
                     soundEngine.playUiChime();
-                    requestTeleport([lm.coords[0], 0.85, lm.coords[1]]);
+                    requestTeleport([lm.coords[0], 0.95, lm.coords[1]]);
                     triggerGpRadio(`GP: Fast-travelled to ${lm.shortLabel}.`);
                   }}
                   onMouseEnter={() => setHoveredMapId(lm.shortLabel)}

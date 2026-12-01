@@ -13,6 +13,8 @@ import { useWorldStore } from '../../store/useWorldStore';
 import { soundEngine } from '../../engine/SoundEngine';
 import { liveVehiclePose } from '../../engine/inputState';
 
+const STATIC_OBSTACLE_USER_DATA = { isStaticObstacle: true };
+
 function createNiitBannerTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -260,7 +262,7 @@ export function NiitVolleyballArena() {
           document.body.style.cursor = 'auto';
         }}
       >
-        <RigidBody type="fixed" colliders={false}>
+        <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[1.3, 2.8, 1.3]} position={[-7.2, 2.8, -64]} />
           <CuboidCollider args={[1.3, 2.8, 1.3]} position={[7.2, 2.8, -64]} />
         </RigidBody>
@@ -288,7 +290,7 @@ export function NiitVolleyballArena() {
 
       {/* Playable Voxel Volleyball Court */}
       <group position={[cx, 0, cz]}>
-        <RigidBody type="fixed" colliders={false}>
+        <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[0.25, 0.5, 5.3]} position={[8.3, 0.4, 0]} />
           <CuboidCollider args={[8.4, 0.5, 0.25]} position={[0, 0.4, -5.2]} />
           <CuboidCollider args={[8.4, 0.5, 0.25]} position={[0, 0.4, 5.2]} />
