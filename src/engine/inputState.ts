@@ -7,6 +7,8 @@ export interface DriveInputState {
   brake: boolean;
 }
 
+export type DriveSurfaceType = 'asphalt' | 'grass' | 'bridge' | 'water';
+
 export const driveInput: DriveInputState = {
   forward: false,
   backward: false,
@@ -28,6 +30,10 @@ export const liveVehiclePose = {
   isBoosting: false,
   isBoostPadActive: false,
   isAirborne: false,
+  inWater: false,
+  waterDepth: 0,
+  distToWater: 50,
+  surfaceType: 'asphalt' as DriveSurfaceType,
 };
 
 export const introCameraState = {

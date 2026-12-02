@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { driveInput, liveVehiclePose, shockwaveState } from './inputState';
-import { distanceToRoad, isOnBridge } from '../world/islandLayout';
+import { WATER_LEVEL, getTerrainHeight } from '../world/islandLayout';
 import { useWorldStore } from '../store/useWorldStore';
 
 const MAX_SKIDS = 260;
-const MAX_PUFFS = 72;
+const MAX_PUFFS = 88;
+const MAX_RIPPLES = 48;
 
 interface PuffParticle {
   active: boolean;
@@ -19,7 +20,17 @@ interface PuffParticle {
   age: number;
   life: number;
   size: number;
+  gravity: number;
   color: THREE.Color;
+}
+
+interface WaterRipple {
+  active: boolean;
+  x: number;
+  z: number;
+  age: number;
+  life: number;
+  maxScale: number;
 }
 
 const _dummy = new THREE.Object3D();
@@ -27,18 +38,23 @@ const _smokeColor = new THREE.Color('#E2E8F0');
 const _grassDustColor = new THREE.Color('#C5A374');
 const _boostOrange = new THREE.Color('#FB923C');
 const _boostCyan = new THREE.Color('#22D3EE');
+const _splashWhite = new THREE.Color('#ECFEFF');
+const _splashAqua = new THREE.Color('#7DD3FC');
 
 export function DrivingEffects() {
   const vehicleType = useWorldStore((s) => s.vehicleType);
 
   const skidMeshRef = useRef<THREE.InstancedMesh>(null);
   const puffMeshRef = useRef<THREE.InstancedMesh>(null);
+  const rippleMeshRef = useRef<THREE.InstancedMesh>(null);
   const shockRingRef = useRef<THREE.Mesh>(null);
 
   const skidHeadRef = useRef(0);
   const lastSkidPosRef = useRef({ x: 0, z: 64 });
   const puffAccumRef = useRef(0);
   const puffHeadRef = useRef(0);
+  const rippleAccumRef = useRef(0);
+  const rippleHeadRef = useRef(0);
   const lastShockNonceRef = useRef(shockwaveState.nonce);
   const shockAnimRef = useRef(0);
 
@@ -55,7 +71,21 @@ export function DrivingEffects() {
         age: 0,
         life: 0.45,
         size: 0.28,
+        gravity: 0,
         color: new THREE.Color('#E2E8F0'),
+      })),
+    [],
+  );
+
+  const ripples = useMemo<WaterRipple[]>(
+    () =>
+      Array.from({ length: MAX_RIPPLES }, () => ({
+        active: false,
+        x: 0,
+        z: 0,
+        age: 0,
+        life: 0.9,
+        maxScale: 3.2,
       })),
     [],
   );
@@ -83,6 +113,15 @@ export function DrivingEffects() {
         puffMeshRef.current.instanceColor.needsUpdate = true;
       }
     }
+    if (rippleMeshRef.current) {
+      _dummy.position.set(0, -30, 0);
+      _dummy.scale.set(0.001, 0.001, 0.001);
+      _dummy.updateMatrix();
+      for (let i = 0; i < MAX_RIPPLES; i++) {
+        rippleMeshRef.current.setMatrixAt(i, _dummy.matrix);
+      }
+      rippleMeshRef.current.instanceMatrix.needsUpdate = true;
+    }
   }, []);
 
   const spawnPuff = (
@@ -95,6 +134,7 @@ export function DrivingEffects() {
     color: THREE.Color,
     size = 0.28,
     life = 0.48,
+    gravity = 0,
   ) => {
     const p = puffs[puffHeadRef.current];
     puffHeadRef.current = (puffHeadRef.current + 1) % MAX_PUFFS;
@@ -108,7 +148,19 @@ export function DrivingEffects() {
     p.age = 0;
     p.life = life;
     p.size = size;
+    p.gravity = gravity;
     p.color.copy(color);
+  };
+
+  const spawnRipple = (x: number, z: number, maxScale = 3.1, life = 0.95) => {
+    const r = ripples[rippleHeadRef.current];
+    rippleHeadRef.current = (rippleHeadRef.current + 1) % MAX_RIPPLES;
+    r.active = true;
+    r.x = x;
+    r.z = z;
+    r.age = 0;
+    r.life = life;
+    r.maxScale = maxScale;
   };
 
   useFrame((_, delta) => {
@@ -123,16 +175,20 @@ export function DrivingEffects() {
       isBoosting,
       isBoostPadActive,
       isAirborne,
+      inWater,
+      surfaceType,
     } = liveVehiclePose;
 
     const steeringActive = driveInput.left || driveInput.right;
     const hardTurn = steeringActive && speedKmh > 38;
-    const onOffroad = distanceToRoad(x, z) > 0.6 && !isOnBridge(x, z);
+    const onOffroad = surfaceType === 'grass';
+    const onBridge = surfaceType === 'bridge';
 
-    // 1. Twin Tire Skidmarks Ring Buffer
+    // 1. Twin Tire Skidmarks Ring Buffer (dry ground only)
     if (
       !isAirborne &&
-      !isOnBridge(x, z) &&
+      !onBridge &&
+      !inWater &&
       (isDrifting || hardTurn || (isBoosting && speedKmh > 8 && speedKmh < 55))
     ) {
       const dist = Math.hypot(
@@ -148,6 +204,7 @@ export function DrivingEffects() {
         const rightX = Math.cos(yaw);
         const rightZ = -Math.sin(yaw);
         const trackHalf = vehicleType === 'f1' ? 0.72 : 0.12;
+        const groundY = getTerrainHeight(x, z);
 
         const offsets = vehicleType === 'f1' ? [-trackHalf, trackHalf] : [0];
         for (const off of offsets) {
@@ -155,7 +212,7 @@ export function DrivingEffects() {
           skidHeadRef.current = (skidHeadRef.current + 1) % MAX_SKIDS;
           _dummy.position.set(
             x + backX + rightX * off,
-            0.038,
+            groundY + 0.036,
             z + backZ + rightZ * off,
           );
           _dummy.rotation.set(-Math.PI / 2, 0, yaw);
@@ -171,17 +228,37 @@ export function DrivingEffects() {
       }
     }
 
-    // 2. Smoke, Offroad Dust & Boost Exhaust Puffs
+    // 2. Smoke, Offroad Dust, Boost Exhaust & Water Splash Spray Droplets
     puffAccumRef.current += dt;
-    if (puffAccumRef.current >= 0.045) {
+    if (puffAccumRef.current >= 0.042) {
       puffAccumRef.current = 0;
       const backX = Math.sin(yaw) * 1.15;
       const backZ = Math.cos(yaw) * 1.15;
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
 
-      if (!isAirborne && (isDrifting || hardTurn)) {
+      if (inWater && !isAirborne && speedKmh > 4) {
+        const sprayCount = speedKmh > 35 ? 2 : 1;
+        for (let k = 0; k < sprayCount; k++) {
+          const sideSign = k === 0 ? -1 : 1;
+          const latSpread = vehicleType === 'f1' ? 0.78 * sideSign : (Math.random() - 0.5) * 0.6;
+          spawnPuff(
+            x + backX * 0.7 + rightX * latSpread,
+            WATER_LEVEL + 0.08,
+            z + backZ * 0.7 + rightZ * latSpread,
+            rightX * sideSign * (1.2 + Math.random() * 1.6) + Math.sin(yaw) * 1.2,
+            1.8 + Math.min(2.4, speedKmh * 0.032) + Math.random() * 0.8,
+            rightZ * sideSign * (1.2 + Math.random() * 1.6) + Math.cos(yaw) * 1.2,
+            Math.random() > 0.35 ? _splashWhite : _splashAqua,
+            0.22 + Math.random() * 0.14,
+            0.46,
+            9.5,
+          );
+        }
+      } else if (!isAirborne && !inWater && (isDrifting || hardTurn)) {
         spawnPuff(
           x + backX + (Math.random() - 0.5) * 0.6,
-          0.22,
+          y - 0.32,
           z + backZ + (Math.random() - 0.5) * 0.6,
           (Math.random() - 0.5) * 1.4,
           0.9 + Math.random() * 0.8,
@@ -193,7 +270,7 @@ export function DrivingEffects() {
       } else if (!isAirborne && onOffroad && speedKmh > 18) {
         spawnPuff(
           x + backX + (Math.random() - 0.5) * 0.5,
-          0.18,
+          y - 0.34,
           z + backZ + (Math.random() - 0.5) * 0.5,
           (Math.random() - 0.5) * 1.1,
           0.8 + Math.random() * 0.6,
@@ -207,7 +284,7 @@ export function DrivingEffects() {
       if ((isBoosting || isBoostPadActive) && speedKmh > 12) {
         spawnPuff(
           x + backX * 1.15 + (Math.random() - 0.5) * 0.25,
-          Math.max(0.28, y - 0.1),
+          Math.max(y - 0.08, WATER_LEVEL + 0.12),
           z + backZ * 1.15 + (Math.random() - 0.5) * 0.25,
           Math.sin(yaw) * 3.4 + (Math.random() - 0.5),
           0.45,
@@ -215,6 +292,21 @@ export function DrivingEffects() {
           isBoostPadActive || Math.random() > 0.45 ? _boostCyan : _boostOrange,
           isBoostPadActive ? 0.3 : 0.24,
           0.28,
+        );
+      }
+    }
+
+    // 3. Expanding White Water Ripple Rings when inside river or lagoon
+    if (inWater && !isAirborne) {
+      rippleAccumRef.current += dt;
+      const rippleRate = speedKmh > 10 ? 0.14 : 0.42;
+      if (rippleAccumRef.current >= rippleRate) {
+        rippleAccumRef.current = 0;
+        spawnRipple(
+          x + (Math.random() - 0.5) * 0.5,
+          z + (Math.random() - 0.5) * 0.5,
+          speedKmh > 20 ? 3.8 : 2.6,
+          0.95,
         );
       }
     }
@@ -234,11 +326,12 @@ export function DrivingEffects() {
           puffMeshRef.current.setMatrixAt(i, _dummy.matrix);
           continue;
         }
+        p.vy -= p.gravity * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.z += p.vz * dt;
         const progress = p.age / p.life;
-        const s = p.size * (1 - progress * 0.75);
+        const s = p.size * (1 - progress * 0.72);
         _dummy.position.set(p.x, p.y, p.z);
         _dummy.rotation.set(p.age * 3, p.age * 2, 0);
         _dummy.scale.setScalar(Math.max(0.01, s));
@@ -254,6 +347,35 @@ export function DrivingEffects() {
       }
     }
 
+    if (rippleMeshRef.current) {
+      let rDirty = false;
+      for (let i = 0; i < MAX_RIPPLES; i++) {
+        const r = ripples[i];
+        if (!r.active) continue;
+        rDirty = true;
+        r.age += dt;
+        if (r.age >= r.life) {
+          r.active = false;
+          _dummy.position.set(0, -30, 0);
+          _dummy.scale.set(0.001, 0.001, 0.001);
+          _dummy.updateMatrix();
+          rippleMeshRef.current.setMatrixAt(i, _dummy.matrix);
+          continue;
+        }
+        const prog = r.age / r.life;
+        const scale = 0.65 + prog * r.maxScale;
+        const ringThin = Math.max(0.05, 1 - prog);
+        _dummy.position.set(r.x, WATER_LEVEL + 0.025, r.z);
+        _dummy.rotation.set(-Math.PI / 2, 0, 0);
+        _dummy.scale.set(scale, scale, ringThin);
+        _dummy.updateMatrix();
+        rippleMeshRef.current.setMatrixAt(i, _dummy.matrix);
+      }
+      if (rDirty) {
+        rippleMeshRef.current.instanceMatrix.needsUpdate = true;
+      }
+    }
+
     if (shockwaveState.nonce !== lastShockNonceRef.current) {
       lastShockNonceRef.current = shockwaveState.nonce;
       shockAnimRef.current = 0.52;
@@ -262,8 +384,9 @@ export function DrivingEffects() {
       if (shockAnimRef.current > 0) {
         shockAnimRef.current -= dt;
         const prog = 1 - Math.max(0, shockAnimRef.current) / 0.52;
+        const sy = Math.max(WATER_LEVEL, getTerrainHeight(shockwaveState.x, shockwaveState.z));
         shockRingRef.current.visible = true;
-        shockRingRef.current.position.set(shockwaveState.x, 0.14, shockwaveState.z);
+        shockRingRef.current.position.set(shockwaveState.x, sy + 0.14, shockwaveState.z);
         shockRingRef.current.scale.setScalar(1.0 + prog * 8.2);
         const mat = shockRingRef.current.material as THREE.MeshBasicMaterial;
         mat.opacity = (1 - prog) * 0.75;
@@ -274,7 +397,7 @@ export function DrivingEffects() {
   });
 
   return (
-    <group>
+    <group name="driving-effects">
       <instancedMesh ref={skidMeshRef} args={[undefined, undefined, MAX_SKIDS]} frustumCulled={false}>
         <planeGeometry args={[1, 1]} />
         <meshBasicMaterial color="#111827" transparent opacity={0.4} depthWrite={false} />
@@ -282,7 +405,17 @@ export function DrivingEffects() {
 
       <instancedMesh ref={puffMeshRef} args={[undefined, undefined, MAX_PUFFS]} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial roughness={0.9} metalness={0.0} />
+        <meshStandardMaterial roughness={0.85} metalness={0.0} />
+      </instancedMesh>
+
+      <instancedMesh
+        ref={rippleMeshRef}
+        args={[undefined, undefined, MAX_RIPPLES]}
+        frustumCulled={false}
+        renderOrder={3}
+      >
+        <ringGeometry args={[0.84, 1.0, 28]} />
+        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.72} depthWrite={false} />
       </instancedMesh>
 
       <mesh ref={shockRingRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>

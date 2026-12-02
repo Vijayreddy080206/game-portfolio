@@ -6,19 +6,35 @@ import {
   ROUNDABOUT_INNER_R,
   ROUNDABOUT_OUTER_R,
   SAMPLED_NETWORK,
+  type BridgeDef,
   distanceToRoad,
   isOnBridge,
 } from './islandLayout';
 import { buildVoxelGeometry, type VoxelBox } from '../engine/voxelBuilder';
 
+function isInsideBridgeDeckSpan(x: number, z: number): boolean {
+  for (const b of BRIDGES) {
+    if (
+      Math.abs(x - b.x) < b.width * 0.58 &&
+      Math.abs(z - b.z) < b.rampSpan - 0.6
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Builds a flat continuous quad ribbon along a 2D XZ polyline with clean tiling UVs.
+ * When clipOnBridges is true, quads inside bridge arch spans are omitted so the river
+ * flows visibly beneath arched bridges without flat asphalt cutting through piers.
  */
 export function buildRibbonGeometry(
   pts: [number, number][],
   width: number,
   y: number,
   uvRepeatPerUnit = 0.08,
+  clipOnBridges = true,
 ): THREE.BufferGeometry {
   const n = pts.length;
   const positions = new Float32Array(n * 2 * 3);
@@ -47,7 +63,6 @@ export function buildRibbonGeometry(
     tx /= len;
     tz /= len;
 
-    // Right-hand perpendicular in XZ
     const nx = -tz;
     const nz = tx;
 
@@ -74,11 +89,15 @@ export function buildRibbonGeometry(
     uvs[(vIdx + 1) * 2 + 1] = vCoord;
 
     if (i < n - 1) {
+      const mx = (x + pts[i + 1][0]) * 0.5;
+      const mz = (z + pts[i + 1][1]) * 0.5;
+      if (clipOnBridges && isInsideBridgeDeckSpan(mx, mz)) {
+        continue;
+      }
       const a = vIdx;
       const b = vIdx + 1;
       const c = vIdx + 2;
       const d = vIdx + 3;
-      // CCW winding when viewed from +Y looking down -> upward (+Y) face normal
       indices.push(a, b, c, b, d, c);
     }
   }
@@ -91,6 +110,291 @@ export function buildRibbonGeometry(
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
+}
+
+export interface BridgeMeshBundle {
+  bridge: BridgeDef;
+  deckVisualGeo: THREE.BufferGeometry;
+  trimeshPositions: Float32Array;
+  trimeshIndices: Uint32Array;
+  structureGeo: THREE.BufferGeometry;
+  lanternCoords: [number, number, number][];
+}
+
+function evalBridgeY(b: BridgeDef, dz: number): number {
+  const absDz = Math.abs(dz);
+  if (absDz <= b.rampSpan) {
+    const t = absDz / b.rampSpan;
+    return b.archHeight * 0.5 * (1 + Math.cos(Math.PI * t));
+  }
+  // Embed entry/exit aprons smoothly beneath y=0 ground so there is ZERO vertical lip
+  return -0.06 * (absDz - b.rampSpan);
+}
+
+/**
+ * Builds seamless raised-cosine arched deck geometry + exact matching TrimeshCollider
+ * buffers + iconic India/F1 voxel pylons, cables, arches, and guardrails per bridge.
+ */
+export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
+  const segs = 32;
+  const totalHalfLen = bridge.length * 0.56;
+  const deckHalfW = bridge.width * 0.5 - 0.25;
+
+  const visualPos = new Float32Array((segs + 1) * 2 * 3);
+  const physPos = new Float32Array((segs + 1) * 2 * 3);
+  const uvs = new Float32Array((segs + 1) * 2 * 2);
+  const indices: number[] = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const frac = i / segs;
+    const z = -totalHalfLen + frac * totalHalfLen * 2;
+    const yPhys = evalBridgeY(bridge, z);
+    const yVis = yPhys + 0.026;
+
+    const vIdx = i * 2;
+    visualPos[vIdx * 3] = -deckHalfW;
+    visualPos[vIdx * 3 + 1] = yVis;
+    visualPos[vIdx * 3 + 2] = z;
+
+    visualPos[(vIdx + 1) * 3] = deckHalfW;
+    visualPos[(vIdx + 1) * 3 + 1] = yVis;
+    visualPos[(vIdx + 1) * 3 + 2] = z;
+
+    physPos[vIdx * 3] = -deckHalfW;
+    physPos[vIdx * 3 + 1] = yPhys;
+    physPos[vIdx * 3 + 2] = z;
+
+    physPos[(vIdx + 1) * 3] = deckHalfW;
+    physPos[(vIdx + 1) * 3 + 1] = yPhys;
+    physPos[(vIdx + 1) * 3 + 2] = z;
+
+    const vCoord = frac * 4.5;
+    uvs[vIdx * 2] = 0;
+    uvs[vIdx * 2 + 1] = vCoord;
+    uvs[(vIdx + 1) * 2] = 1;
+    uvs[(vIdx + 1) * 2 + 1] = vCoord;
+
+    if (i < segs) {
+      const a = vIdx;
+      const b = vIdx + 1;
+      const c = vIdx + 2;
+      const d = vIdx + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const deckVisualGeo = new THREE.BufferGeometry();
+  deckVisualGeo.setAttribute('position', new THREE.BufferAttribute(visualPos, 3));
+  deckVisualGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  deckVisualGeo.setIndex(indices);
+  deckVisualGeo.computeVertexNormals();
+  deckVisualGeo.computeBoundingBox();
+  deckVisualGeo.computeBoundingSphere();
+
+  const structureBoxes: VoxelBox[] = [];
+  const railX = bridge.width * 0.5 + 0.08;
+  const railSegCount = 24;
+  const lanternCoords: [number, number, number][] = [];
+
+  // Structural underside deck beams + curved side parapets
+  for (let i = 0; i < railSegCount; i++) {
+    const t0 = -bridge.rampSpan + ((i + 0.5) / railSegCount) * (bridge.rampSpan * 2);
+    const yDeck = Math.max(0, evalBridgeY(bridge, t0));
+    const segLen = (bridge.rampSpan * 2) / railSegCount + 0.14;
+
+    // Underside support fascia
+    structureBoxes.push({
+      x: 0,
+      y: yDeck - 0.18,
+      z: t0,
+      w: bridge.width - 0.15,
+      h: 0.34,
+      d: segLen,
+      color: bridge.style === 'cable' ? '#475569' : '#B46D42',
+    });
+
+    // Left & right raised outer barrier rails (never encroaching on roadway)
+    for (const side of [-1, 1]) {
+      const rx = side * railX;
+      structureBoxes.push({
+        x: rx,
+        y: yDeck + 0.34,
+        z: t0,
+        w: 0.44,
+        h: 0.68,
+        d: segLen,
+        color:
+          bridge.style === 'cable'
+            ? i % 2 === 0
+              ? '#E10600'
+              : '#F8FAFC'
+            : '#8B4513',
+      });
+      structureBoxes.push({
+        x: rx,
+        y: yDeck + 0.74,
+        z: t0,
+        w: 0.52,
+        h: 0.14,
+        d: segLen,
+        color: bridge.style === 'cable' ? '#F8FAFC' : '#D97706',
+      });
+    }
+
+    // Center white dashed divider decals along bridge deck
+    if (i % 2 === 1 && Math.abs(t0) < bridge.rampSpan - 1.2) {
+      structureBoxes.push({
+        x: 0,
+        y: yDeck + 0.045,
+        z: t0,
+        w: 0.32,
+        h: 0.02,
+        d: 0.85,
+        color: bridge.style === 'cable' ? '#FACC15' : '#F8FAFC',
+      });
+    }
+  }
+
+  // Heavy sandstone & concrete riverbank abutments anchored into riverbed (y = -1.2)
+  for (const endSide of [-1, 1]) {
+    const az = endSide * (bridge.rampSpan - 0.8);
+    for (const side of [-1, 1]) {
+      const ax = side * (railX + 0.15);
+      structureBoxes.push({
+        x: ax,
+        y: 0.15,
+        z: az,
+        w: 1.15,
+        h: 2.8,
+        d: 1.35,
+        color: '#C98252',
+      });
+      structureBoxes.push({
+        x: ax,
+        y: 1.7,
+        z: az,
+        w: 1.35,
+        h: 0.25,
+        d: 1.55,
+        color: '#E29D6B',
+      });
+      // Deck corner lantern posts
+      structureBoxes.push({
+        x: ax,
+        y: 2.35,
+        z: az,
+        w: 0.26,
+        h: 1.05,
+        d: 0.26,
+        color: '#334155',
+      });
+      lanternCoords.push([ax, 2.95, az]);
+    }
+  }
+
+  if (bridge.style === 'cable') {
+    // 4 Towering Red-and-White Scuderia Cable-Stayed Pylons + Cross-beams + Angled Stay Cables
+    for (const pz of [-2.8, 2.8]) {
+      const pyDeck = evalBridgeY(bridge, pz);
+      for (const side of [-1, 1]) {
+        const px = side * (railX + 0.15);
+        // Pylon tower segments
+        structureBoxes.push(
+          { x: px, y: pyDeck + 1.4, z: pz, w: 0.78, h: 5.2, d: 0.88, color: '#F8FAFC' },
+          { x: px, y: pyDeck + 5.2, z: pz, w: 0.62, h: 2.8, d: 0.72, color: '#E10600' },
+          { x: px, y: pyDeck + 6.9, z: pz, w: 0.74, h: 0.45, d: 0.84, color: '#D4AF37' },
+        );
+
+        // Fanning stay cable voxel segments anchoring down to deck parapets
+        const anchorZList = pz < 0 ? [-10.4, -7.8, -5.4] : [5.4, 7.8, 10.4];
+        for (const az of anchorZList) {
+          const anchorY = evalBridgeY(bridge, az) + 0.8;
+          const topY = pyDeck + 6.1;
+          const steps = 6;
+          for (let s = 1; s < steps; s++) {
+            const u = s / steps;
+            structureBoxes.push({
+              x: px,
+              y: anchorY + (topY - anchorY) * u,
+              z: az + (pz - az) * u,
+              w: 0.11,
+              h: 0.14,
+              d: 0.55,
+              color: '#F1F5F9',
+            });
+          }
+        }
+      }
+      // Overhead twin-pylon portal crossbar (safely 6.2m above deck!)
+      structureBoxes.push({
+        x: 0,
+        y: pyDeck + 6.15,
+        z: pz,
+        w: bridge.width + 1.2,
+        h: 0.45,
+        d: 0.55,
+        color: '#E10600',
+      });
+    }
+  } else {
+    // Timber & Sandstone Scenic Arch Bridge: sweeping masonry side arches + river piers + mid lanterns
+    for (const pz of [-4.2, 4.2]) {
+      const pyDeck = evalBridgeY(bridge, pz);
+      for (const side of [-1, 1]) {
+        const px = side * (railX + 0.12);
+        structureBoxes.push({
+          x: px,
+          y: pyDeck - 0.15,
+          z: pz,
+          w: 0.9,
+          h: 2.9,
+          d: 1.0,
+          color: '#B46D42',
+        });
+        structureBoxes.push({
+          x: px,
+          y: pyDeck + 1.45,
+          z: pz,
+          w: 0.34,
+          h: 1.4,
+          d: 0.34,
+          color: '#78350F',
+        });
+        lanternCoords.push([px, pyDeck + 2.25, pz]);
+      }
+    }
+    // Decorative overhead timber truss arch over midpoint
+    for (const side of [-1, 1]) {
+      const px = side * (railX + 0.1);
+      structureBoxes.push({
+        x: px,
+        y: bridge.archHeight + 1.65,
+        z: 0,
+        w: 0.55,
+        h: 3.1,
+        d: 0.75,
+        color: '#92400E',
+      });
+    }
+    structureBoxes.push({
+      x: 0,
+      y: bridge.archHeight + 3.25,
+      z: 0,
+      w: bridge.width + 0.9,
+      h: 0.42,
+      d: 0.65,
+      color: '#D97706',
+    });
+  }
+
+  return {
+    bridge,
+    deckVisualGeo,
+    trimeshPositions: physPos,
+    trimeshIndices: new Uint32Array(indices),
+    structureGeo: buildVoxelGeometry(structureBoxes),
+    lanternCoords,
+  };
 }
 
 function isNearPullOffBayOrRoundabout(x: number, z: number): boolean {
@@ -120,7 +424,7 @@ function isNearOtherSpine(x: number, z: number, ownId: string): boolean {
 
 /**
  * Generates raised concrete road curbs & red/white apex kerbs along curved splines
- * and the central roundabout, automatically omitting junctions & pull-off mouths.
+ * and the central roundabout, automatically omitting junctions, bridges & bays.
  */
 export function buildCurbsAndKerbs(): {
   curbGeo: THREE.BufferGeometry;
@@ -135,7 +439,6 @@ export function buildCurbsAndKerbs(): {
     const pts = curve.pts;
     const halfW = curve.width * 0.5 + 0.16;
 
-    // Sample center dashes along spine
     let dashAccum = 0;
     for (let i = 0; i < pts.length - 1; i++) {
       const [x1, z1] = pts[i];
@@ -150,7 +453,6 @@ export function buildCurbsAndKerbs(): {
       const mx = (x1 + x2) * 0.5;
       const mz = (z1 + z2) * 0.5;
 
-      // Skip dashes inside Roundabout, VIJAY [0,44], Speed Trap [0,22], Bridges, NIIT Plaza
       dashAccum += segLen;
       if (dashAccum >= 3.8) {
         dashAccum = 0;
@@ -171,7 +473,6 @@ export function buildCurbsAndKerbs(): {
         }
       }
 
-      // Compute curvature estimate to place F1 kerbs vs standard concrete curbs
       let isCorner = false;
       if (i > 0 && i < pts.length - 2) {
         const px = pts[i - 1][0];
@@ -188,7 +489,6 @@ export function buildCurbsAndKerbs(): {
         if (dot < 0.992) isCorner = true;
       }
 
-      // Left & right edge curbs
       for (const side of [-1, 1]) {
         const cx = mx + nx * halfW * side;
         const cz = mz + nz * halfW * side;
@@ -199,7 +499,6 @@ export function buildCurbsAndKerbs(): {
         ) {
           continue;
         }
-        // Keep NIIT East driveway entrance clean
         if (curve.id === 'niit-east') continue;
 
         if (isCorner) {
@@ -227,7 +526,6 @@ export function buildCurbsAndKerbs(): {
     }
   }
 
-  // Roundabout inner F1 kerbs & outer apex kerbs (skipping 4 road entry mouths)
   const innerSegs = 28;
   for (let i = 0; i < innerSegs; i++) {
     const a = (i / innerSegs) * Math.PI * 2;
@@ -249,7 +547,6 @@ export function buildCurbsAndKerbs(): {
     const a = (i / outerSegs) * Math.PI * 2;
     const kx = ROUNDABOUT_CENTER[0] + Math.cos(a) * (ROUNDABOUT_OUTER_R + 0.35);
     const kz = ROUNDABOUT_CENTER[1] + Math.sin(a) * (ROUNDABOUT_OUTER_R + 0.35);
-    // Skip if near any incoming road spine or East/West pit bays
     if (
       Math.abs(kx) < 5.0 ||
       Math.abs(kz - ROUNDABOUT_CENTER[1]) < 6.0 ||
@@ -267,20 +564,6 @@ export function buildCurbsAndKerbs(): {
       color: i % 2 === 0 ? '#E10600' : '#FFFFFF',
     });
   }
-
-  // Also add clean white roundabout lane dashes
-  const laneR = (ROUNDABOUT_INNER_R + ROUNDABOUT_OUTER_R) * 0.5;
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    dashes.push({
-      x: ROUNDABOUT_CENTER[0] + Math.cos(a) * laneR,
-      z: ROUNDABOUT_CENTER[1] + Math.sin(a) * laneR,
-      rotY: -a,
-    });
-  }
-
-  // Bridge ramps alignment check helper (keep unused import quiet)
-  void BRIDGES;
 
   return {
     curbGeo: buildVoxelGeometry(curbBoxes),

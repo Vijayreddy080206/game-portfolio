@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bike,
   FileText,
@@ -8,6 +8,7 @@ import {
   Maximize2,
   Megaphone,
   Moon,
+  Music,
   Radio,
   RotateCcw,
   Sun,
@@ -15,6 +16,8 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  Waves,
+  Wind,
   Zap,
 } from 'lucide-react';
 import { LANDMARKS } from '../data/journeyData';
@@ -26,7 +29,7 @@ import {
   shockwaveState,
 } from '../engine/inputState';
 import { soundEngine } from '../engine/SoundEngine';
-import { TacticalIslandSvg } from './TacticalIslandSvg';
+import { TacticalMapView } from './TacticalMapView';
 
 export function TelemetryHUD() {
   const viewMode = useWorldStore((s) => s.viewMode);
@@ -36,6 +39,7 @@ export function TelemetryHUD() {
   const bestSpeedKmh = useWorldStore((s) => s.bestSpeedKmh);
   const isBoosting = useWorldStore((s) => s.isBoosting);
   const isBoostPadActive = useWorldStore((s) => s.isBoostPadActive);
+  const inWater = useWorldStore((s) => s.inWater);
   const activeZone = useWorldStore((s) => s.activeZone);
   const activePadId = useWorldStore((s) => s.activePadId);
   const padProgress = useWorldStore((s) => s.padProgress);
@@ -46,6 +50,8 @@ export function TelemetryHUD() {
   const gpRadioId = useWorldStore((s) => s.gpRadioId);
   const volleyballScore = useWorldStore((s) => s.volleyballScore);
   const audioMuted = useWorldStore((s) => s.audioMuted);
+  const musicEnabled = useWorldStore((s) => s.musicEnabled);
+  const sfxEnabled = useWorldStore((s) => s.sfxEnabled);
   const hasDriven = useWorldStore((s) => s.hasDriven);
   const discoveredIds = useWorldStore((s) => s.discoveredIds);
   const vehicleMapPos = useWorldStore((s) => s.vehicleMapPos);
@@ -55,6 +61,8 @@ export function TelemetryHUD() {
   const toggleVehicleType = useWorldStore((s) => s.toggleVehicleType);
   const cycleTimeOfDay = useWorldStore((s) => s.cycleTimeOfDay);
   const toggleAudioMuted = useWorldStore((s) => s.toggleAudioMuted);
+  const toggleMusicEnabled = useWorldStore((s) => s.toggleMusicEnabled);
+  const toggleSfxEnabled = useWorldStore((s) => s.toggleSfxEnabled);
   const toggleMapOpen = useWorldStore((s) => s.toggleMapOpen);
   const triggerReset = useWorldStore((s) => s.triggerReset);
   const requestTeleport = useWorldStore((s) => s.requestTeleport);
@@ -65,6 +73,8 @@ export function TelemetryHUD() {
 
   const [hoveredMapLabel, setHoveredMapLabel] = useState<string | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [soundMenuOpen, setSoundMenuOpen] = useState(false);
+  const soundMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const checkTouch = () => {
@@ -77,6 +87,17 @@ export function TelemetryHUD() {
     window.addEventListener('resize', checkTouch);
     return () => window.removeEventListener('resize', checkTouch);
   }, []);
+
+  useEffect(() => {
+    if (!soundMenuOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (soundMenuRef.current && !soundMenuRef.current.contains(e.target as Node)) {
+        setSoundMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [soundMenuOpen]);
 
   useEffect(() => {
     if (!gpRadioMessage) return;
@@ -172,8 +193,8 @@ export function TelemetryHUD() {
           )}
         </div>
 
-        {/* Top-Right: 2D CV Mode, Lighting Cycle & Audio Toggle */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        {/* Top-Right: 2D CV Mode, Lighting Cycle & Sound Controls Popover */}
+        <div className="pointer-events-auto flex items-center gap-2 relative" ref={soundMenuRef}>
           <button
             type="button"
             onClick={() => {
@@ -210,11 +231,16 @@ export function TelemetryHUD() {
             type="button"
             onClick={() => {
               soundEngine.unlock();
-              toggleAudioMuted();
+              setSoundMenuOpen((o) => !o);
             }}
-            aria-label={audioMuted ? 'Unmute audio' : 'Mute audio'}
-            className="rounded-xl bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 p-2 text-slate-100 shadow-lg transition-colors cursor-pointer"
-            title={audioMuted ? 'Unmute Engine & SFX' : 'Mute Engine & SFX'}
+            aria-label="Audio controls"
+            aria-expanded={soundMenuOpen}
+            className={`rounded-xl backdrop-blur-md border p-2 shadow-lg transition-colors cursor-pointer ${
+              soundMenuOpen
+                ? 'bg-slate-800 border-white/30 text-white'
+                : 'bg-slate-950/75 hover:bg-slate-900 border-white/15 text-slate-100'
+            }`}
+            title="Audio & Soundscape Controls"
           >
             {audioMuted ? (
               <VolumeX className="w-4 h-4 text-slate-400" />
@@ -222,6 +248,99 @@ export function TelemetryHUD() {
               <Volume2 className="w-4 h-4 text-emerald-400" />
             )}
           </button>
+
+          {/* Compact Sound Controls Popover */}
+          {soundMenuOpen && (
+            <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl bg-slate-950/92 backdrop-blur-xl border border-white/18 p-3 shadow-2xl z-40">
+              <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/10">
+                <span className="text-[11px] font-mono-tech font-bold text-white tracking-wider uppercase">
+                  Audio Channels
+                </span>
+                <span className="text-[9px] font-mono-tech text-emerald-400">
+                  TAB-SAFE
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    toggleAudioMuted();
+                  }}
+                  className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 bg-white/5 hover:bg-white/10 transition-colors text-xs font-mono-tech text-slate-100 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    {audioMuted ? (
+                      <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                    )}
+                    Master Audio
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      audioMuted
+                        ? 'bg-red-500/20 text-red-300'
+                        : 'bg-emerald-500/20 text-emerald-300'
+                    }`}
+                  >
+                    {audioMuted ? 'MUTED' : 'ON'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    toggleMusicEnabled();
+                  }}
+                  className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 bg-white/5 hover:bg-white/10 transition-colors text-xs font-mono-tech text-slate-100 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Music className="w-3.5 h-3.5 text-amber-400" />
+                    Chill Music
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      musicEnabled && !audioMuted
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-700/60 text-slate-400'
+                    }`}
+                  >
+                    {musicEnabled ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    toggleSfxEnabled();
+                  }}
+                  className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 bg-white/5 hover:bg-white/10 transition-colors text-xs font-mono-tech text-slate-100 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Wind className="w-3.5 h-3.5 text-cyan-400" />
+                    Nature & SFX
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      sfxEnabled && !audioMuted
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-700/60 text-slate-400'
+                    }`}
+                  >
+                    {sfxEnabled ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              </div>
+
+              <p className="mt-2 pt-2 border-t border-white/10 text-[10px] font-mono-tech text-slate-400 leading-tight">
+                Auto-suspends immediately when browser tab is hidden.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -284,9 +403,8 @@ export function TelemetryHUD() {
         )}
       </div>
 
-      {/* BOTTOM BAR: LEFT TACTICAL MINI-MAP + CENTER KEYCAP STRIP + RIGHT SPEEDOMETER */}
+      {/* BOTTOM BAR: LEFT 3D TOP-DOWN MINI-MAP + CENTER KEYCAP STRIP + RIGHT SPEEDOMETER */}
       <div className="flex items-end justify-between gap-3">
-        {/* Bottom-Left: Upgraded Tactical Interactive Island Mini-Map */}
         <div className="pointer-events-auto flex flex-col gap-2">
           {isTouchDevice && (
             <div className="flex items-end gap-2">
@@ -341,12 +459,12 @@ export function TelemetryHUD() {
             </div>
           )}
 
-          <div className="w-[168px] sm:w-[210px] rounded-2xl bg-slate-950/85 backdrop-blur-xl border border-white/18 shadow-2xl overflow-hidden flex flex-col">
-            {/* Tactical Map Header */}
+          {/* 220x220 Rounded Glass 3D Satellite Live Mini-Map */}
+          <div className="w-[178px] sm:w-[220px] rounded-2xl bg-slate-950/85 backdrop-blur-xl border border-white/18 shadow-2xl overflow-hidden flex flex-col">
             <div className="px-2.5 py-1.5 border-b border-white/10 flex items-center justify-between bg-slate-900/60">
               <span className="flex items-center gap-1.5 text-[10px] font-mono-tech font-bold text-slate-200 tracking-wider">
                 <MapIcon className="w-3 h-3 text-cyan-400" />
-                TACTICAL MAP
+                3D SATELLITE MAP
               </span>
               <button
                 type="button"
@@ -363,9 +481,8 @@ export function TelemetryHUD() {
               </button>
             </div>
 
-            {/* 1:1 Live Island SVG Map */}
             <div className="relative w-full aspect-square">
-              <TacticalIslandSvg
+              <TacticalMapView
                 vehiclePos={vehicleMapPos}
                 vehicleYaw={vehicleMapYaw}
                 discoveredIds={discoveredIds}
@@ -383,10 +500,9 @@ export function TelemetryHUD() {
                   triggerGpRadio(msg);
                 }}
               />
-              {/* Floating Tooltip */}
-              <div className="absolute bottom-1.5 left-1.5 right-1.5 text-center pointer-events-none">
+              <div className="absolute bottom-1.5 left-1.5 right-1.5 text-center pointer-events-none z-30">
                 <span className="inline-block px-2 py-0.5 rounded-md bg-slate-950/90 border border-white/10 text-[9px] font-mono-tech text-slate-100 truncate max-w-full shadow">
-                  {hoveredMapLabel ?? 'CLICK PIN TO WARP'}
+                  {hoveredMapLabel ?? 'CLICK ◇ PIN TO WARP'}
                 </span>
               </div>
             </div>
@@ -473,11 +589,13 @@ export function TelemetryHUD() {
           <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
             <div
               className={`h-full transition-all duration-75 ${
-                isBoostPadActive
-                  ? 'bg-cyan-400'
-                  : isBoosting
-                    ? 'bg-amber-400'
-                    : 'bg-red-600'
+                inWater
+                  ? 'bg-cyan-300'
+                  : isBoostPadActive
+                    ? 'bg-cyan-400'
+                    : isBoosting
+                      ? 'bg-amber-400'
+                      : 'bg-red-600'
               }`}
               style={{
                 width: `${Math.min(100, Math.round((speedKmh / 145) * 100))}%`,
@@ -495,8 +613,14 @@ export function TelemetryHUD() {
             </span>
           </div>
 
-          {(isBoosting || isBoostPadActive || volleyballScore > 0) && (
-            <div className="mt-1.5 pt-1.5 border-t border-white/10 flex items-center justify-between text-[10px] font-mono-tech">
+          {(inWater || isBoosting || isBoostPadActive || volleyballScore > 0) && (
+            <div className="mt-1.5 pt-1.5 border-t border-white/10 flex items-center justify-between gap-2 text-[10px] font-mono-tech">
+              {inWater && (
+                <span className="flex items-center gap-0.5 font-bold text-cyan-300">
+                  <Waves className="w-3 h-3" />
+                  WADING
+                </span>
+              )}
               {(isBoostPadActive || isBoosting) && (
                 <span
                   className={`flex items-center gap-0.5 font-bold ${

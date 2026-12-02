@@ -11,8 +11,8 @@ import { liveVehiclePose, shockwaveState } from '../../engine/inputState';
 
 const HURDLE_POSITIONS: [number, number, number][] = [
   [26, 0, 14],
-  [-26, 0, 30],
-  [36, 0, -14],
+  [-15, 0, 36],
+  [38, 0, 14],
 ];
 
 const STATIC_USER_DATA = { isStaticObstacle: true };

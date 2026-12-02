@@ -12,12 +12,14 @@ interface WorldState {
   bestSpeedKmh: number;
   isBoosting: boolean;
   isBoostPadActive: boolean;
+  inWater: boolean;
   activeZone: string;
   activePadId: string | null;
   padProgress: number;
   pitSwapProgress: number;
   openDrawerId: string | null;
   isMapOpen: boolean;
+  mapSnapshotUrl: string | null;
   gpRadioMessage: string | null;
   gpRadioId: number;
   volleyballScore: number;
@@ -25,6 +27,8 @@ interface WorldState {
   resetNonce: number;
   swapBurstNonce: number;
   audioMuted: boolean;
+  musicEnabled: boolean;
+  sfxEnabled: boolean;
   hasDriven: boolean;
   discoveredIds: string[];
   vehicleMapPos: [number, number];
@@ -37,10 +41,12 @@ interface WorldState {
   setTimeOfDay: (tod: TimeOfDay) => void;
   toggleMapOpen: () => void;
   setMapOpen: (open: boolean) => void;
+  setMapSnapshotUrl: (url: string | null) => void;
   setTelemetry: (payload: {
     speedKmh: number;
     isBoosting: boolean;
     isBoostPadActive: boolean;
+    inWater: boolean;
     x: number;
     z: number;
     yaw: number;
@@ -59,6 +65,8 @@ interface WorldState {
   triggerReset: () => void;
   triggerSwapBurst: () => void;
   toggleAudioMuted: () => void;
+  toggleMusicEnabled: () => void;
+  toggleSfxEnabled: () => void;
   markDriven: () => void;
 }
 
@@ -70,19 +78,23 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   bestSpeedKmh: 0,
   isBoosting: false,
   isBoostPadActive: false,
+  inWater: false,
   activeZone: 'Pulivendula South · AP 04',
   activePadId: null,
   padProgress: 0,
   pitSwapProgress: 0,
   openDrawerId: null,
   isMapOpen: false,
-  gpRadioMessage: 'GP: Welcome to NH-44 Island, Vijay! Smash VIJAY ahead or press [M] for Tactical Map.',
+  mapSnapshotUrl: null,
+  gpRadioMessage: 'GP: Welcome to NH-44 Island, Vijay! Cross the grand bridges, splash through lagoons, or press [M] for 3D Map.',
   gpRadioId: 1,
   volleyballScore: 0,
   teleportTarget: null,
   resetNonce: 0,
   swapBurstNonce: 0,
   audioMuted: false,
+  musicEnabled: true,
+  sfxEnabled: true,
   hasDriven: false,
   discoveredIds: [],
   vehicleMapPos: [0, 64],
@@ -107,8 +119,9 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
   toggleMapOpen: () => set((s) => ({ isMapOpen: !s.isMapOpen })),
   setMapOpen: (isMapOpen) => set({ isMapOpen }),
+  setMapSnapshotUrl: (mapSnapshotUrl) => set({ mapSnapshotUrl }),
 
-  setTelemetry: ({ speedKmh, isBoosting, isBoostPadActive, x, z, yaw }) => {
+  setTelemetry: ({ speedKmh, isBoosting, isBoostPadActive, inWater, x, z, yaw }) => {
     const state = get();
     const rounded = Math.round(speedKmh);
     const dx = Math.abs(x - state.vehicleMapPos[0]);
@@ -118,14 +131,16 @@ export const useWorldStore = create<WorldState>((set, get) => ({
       rounded !== state.speedKmh ||
       isBoosting !== state.isBoosting ||
       isBoostPadActive !== state.isBoostPadActive ||
-      dx > 0.3 ||
-      dz > 0.3 ||
-      dyaw > 0.06
+      inWater !== state.inWater ||
+      dx > 0.25 ||
+      dz > 0.25 ||
+      dyaw > 0.05
     ) {
       set({
         speedKmh: rounded,
         isBoosting,
         isBoostPadActive,
+        inWater,
         vehicleMapPos: [x, z],
         vehicleMapYaw: yaw,
       });
@@ -199,18 +214,12 @@ export const useWorldStore = create<WorldState>((set, get) => ({
 
   requestTeleport: (teleportTarget) => set({ teleportTarget, isMapOpen: false }),
   clearTeleport: () => set({ teleportTarget: null }),
-  triggerReset: () =>
-    set((s) => ({
-      resetNonce: s.resetNonce + 1,
-      openDrawerId: null,
-      isMapOpen: false,
-    })),
-  triggerSwapBurst: () =>
-    set((s) => ({ swapBurstNonce: s.swapBurstNonce + 1 })),
+  triggerReset: () => set((s) => ({ resetNonce: s.resetNonce + 1, isMapOpen: false })),
+  triggerSwapBurst: () => set((s) => ({ swapBurstNonce: s.swapBurstNonce + 1 })),
   toggleAudioMuted: () => set((s) => ({ audioMuted: !s.audioMuted })),
+  toggleMusicEnabled: () => set((s) => ({ musicEnabled: !s.musicEnabled })),
+  toggleSfxEnabled: () => set((s) => ({ sfxEnabled: !s.sfxEnabled })),
   markDriven: () => {
-    if (!get().hasDriven) {
-      set({ hasDriven: true });
-    }
+    if (!get().hasDriven) set({ hasDriven: true });
   },
 }));

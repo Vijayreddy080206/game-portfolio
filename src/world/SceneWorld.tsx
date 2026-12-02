@@ -6,6 +6,7 @@ import { useWorldStore } from '../store/useWorldStore';
 import { liveVehiclePose } from '../engine/inputState';
 import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL, type VoxelBox } from '../engine/voxelBuilder';
 import { IslandBase } from './IslandBase';
+import { MapSnapshotRenderer } from './MapSnapshotRenderer';
 import { VehicleController } from '../engine/VehicleController';
 import { DrivingEffects } from '../engine/DrivingEffects';
 import { SmashableToys } from './interactive/SmashableToys';
@@ -17,15 +18,15 @@ import { FoodPitStops } from './landmarks/FoodPitStops';
 import { NiitVolleyballArena } from './landmarks/NiitVolleyballArena';
 import { ProjectBillboards } from './landmarks/ProjectBillboards';
 
-// Warm Golden-Hour Studio Lighting with cool-lavender/blue shadow fill (never muddy black)
+// Warm Golden-Afternoon Studio Lighting with rich violet-indigo bounce (never muddy grey/black)
 const DAY_PALETTE = {
   bg: new THREE.Color('#95D6F0'),
-  fog: new THREE.Color('#FCECD6'),
-  sun: new THREE.Color('#FFF0D4'),
-  hemiSky: new THREE.Color('#FFF5E4'),
-  hemiGround: new THREE.Color('#6C7AA1'),
-  sunIntensity: 2.1,
-  hemiIntensity: 1.15,
+  fog: new THREE.Color('#FCE8CE'),
+  sun: new THREE.Color('#FFE6BE'),
+  hemiSky: new THREE.Color('#FFF6E8'),
+  hemiGround: new THREE.Color('#7B6FA8'),
+  sunIntensity: 2.15,
+  hemiIntensity: 1.18,
   ambientIntensity: 0.24,
   sunOffset: new THREE.Vector3(26, 36, 20),
 };
@@ -35,9 +36,9 @@ const SUNSET_PALETTE = {
   fog: new THREE.Color('#F4A261'),
   sun: new THREE.Color('#FB923C'),
   hemiSky: new THREE.Color('#FDBA74'),
-  hemiGround: new THREE.Color('#5B3E6B'),
-  sunIntensity: 1.95,
-  hemiIntensity: 0.92,
+  hemiGround: new THREE.Color('#65437A'),
+  sunIntensity: 2.0,
+  hemiIntensity: 0.95,
   ambientIntensity: 0.22,
   sunOffset: new THREE.Vector3(36, 16, 22),
 };
@@ -47,9 +48,9 @@ const NIGHT_PALETTE = {
   fog: new THREE.Color('#0E1730'),
   sun: new THREE.Color('#93C5FD'),
   hemiSky: new THREE.Color('#28407A'),
-  hemiGround: new THREE.Color('#16213E'),
-  sunIntensity: 0.95,
-  hemiIntensity: 0.72,
+  hemiGround: new THREE.Color('#1B2648'),
+  sunIntensity: 1.0,
+  hemiIntensity: 0.76,
   ambientIntensity: 0.28,
   sunOffset: new THREE.Vector3(-22, 30, 18),
 };
@@ -100,7 +101,7 @@ function VoxelClouds() {
   if (timeOfDay === 'night') return null;
 
   return (
-    <group ref={cloudsRef}>
+    <group ref={cloudsRef} name="voxel-clouds">
       {cloudSeeds.map((c, idx) => (
         <mesh
           key={idx}
@@ -111,6 +112,74 @@ function VoxelClouds() {
         />
       ))}
     </group>
+  );
+}
+
+const _moteDummy = new THREE.Object3D();
+const _moteColor = new THREE.Color();
+
+function FloatingMotes() {
+  const timeOfDay = useWorldStore((s) => s.timeOfDay);
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  const motes = useMemo(() => {
+    const colors = ['#FFF3C4', '#F29F74', '#E87A64', '#FDE047'];
+    return Array.from({ length: 58 }, (_, i) => ({
+      x: (((i * 73) % 160) - 80),
+      y: 1.8 + (i % 7) * 1.1,
+      z: (((i * 137) % 160) - 80),
+      speedY: 0.14 + (i % 5) * 0.05,
+      driftX: 0.28 + (i % 4) * 0.12,
+      phase: i * 0.7,
+      size: 0.12 + (i % 3) * 0.05,
+      color: colors[i % colors.length],
+    }));
+  }, []);
+
+  useEffect(() => {
+    if (!meshRef.current) return;
+    motes.forEach((m, i) => {
+      _moteColor.set(timeOfDay === 'night' ? '#FDE047' : m.color);
+      meshRef.current!.setColorAt(i, _moteColor);
+    });
+    if (meshRef.current.instanceColor) {
+      meshRef.current.instanceColor.needsUpdate = true;
+    }
+  }, [motes, timeOfDay]);
+
+  useFrame(({ clock }) => {
+    if (!meshRef.current) return;
+    const t = clock.getElapsedTime();
+    for (let i = 0; i < motes.length; i++) {
+      const m = motes[i];
+      const yCycle = m.y - ((t * m.speedY + m.phase) % 5.5);
+      const y = yCycle < 0.3 ? yCycle + 6.5 : yCycle;
+      const x = m.x + Math.sin(t * 0.4 + m.phase) * 2.2;
+      const z = m.z + Math.cos(t * 0.35 + m.phase) * 2.2;
+
+      _moteDummy.position.set(x, y, z);
+      _moteDummy.rotation.set(t * 0.7 + m.phase, t * 0.5, 0);
+      _moteDummy.scale.setScalar(m.size);
+      _moteDummy.updateMatrix();
+      meshRef.current.setMatrixAt(i, _moteDummy.matrix);
+    }
+    meshRef.current.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh
+      ref={meshRef}
+      name="ambient-motes"
+      args={[undefined, undefined, motes.length]}
+      frustumCulled={false}
+    >
+      <boxGeometry args={[1, 0.4, 1]} />
+      <meshBasicMaterial
+        transparent
+        opacity={timeOfDay === 'night' ? 0.8 : 0.65}
+        depthWrite={false}
+      />
+    </instancedMesh>
   );
 }
 
@@ -187,17 +256,17 @@ function LightingRig() {
   return (
     <>
       <color ref={bgColorRef} attach="background" args={['#95D6F0']} />
-      <fog ref={fogRef} attach="fog" args={['#FCECD6', 72, 225]} />
+      <fog ref={fogRef} attach="fog" args={['#FCE8CE', 88, 255]} />
       <primitive object={sunTarget} />
       <ambientLight ref={ambientRef} intensity={0.24} />
       <hemisphereLight
         ref={hemiLightRef}
-        args={['#FFF5E4', '#6C7AA1', 1.15]}
+        args={['#FFF6E8', '#7B6FA8', 1.18]}
       />
       <directionalLight
         ref={dirLightRef}
         position={[26, 36, 84]}
-        intensity={2.1}
+        intensity={2.15}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0004}
@@ -228,11 +297,12 @@ export function SceneWorld() {
           antialias: true,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.05,
+          toneMappingExposure: 1.06,
         }}
       >
         <LightingRig />
         <VoxelClouds />
+        <FloatingMotes />
         <Suspense fallback={null}>
           <Physics gravity={[0, -24, 0]}>
             <IslandBase />
@@ -247,6 +317,7 @@ export function SceneWorld() {
             <NiitVolleyballArena />
             <ProjectBillboards />
           </Physics>
+          <MapSnapshotRenderer />
         </Suspense>
       </Canvas>
     </div>

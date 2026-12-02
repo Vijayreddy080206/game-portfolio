@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
+import {
+  RigidBody,
+  RoundCuboidCollider,
+  type RapierRigidBody,
+} from '@react-three/rapier';
 import {
   BOWLING_CENTER,
   LANDMARKS,
@@ -11,9 +15,14 @@ import {
 } from '../data/journeyData';
 import {
   BOOST_STRIPS,
+  INNER_LAGOONS,
   ROUNDABOUT_CENTER,
   STUNT_RAMPS,
-  isOnBridge,
+  WATER_LEVEL,
+  distanceToRoad,
+  getBridgeDeckProfile,
+  getTerrainHeight,
+  signedDistanceToWater,
 } from '../world/islandLayout';
 import { useWorldStore } from '../store/useWorldStore';
 import {
@@ -23,6 +32,7 @@ import {
   introCameraState,
   liveVehiclePose,
   shockwaveState,
+  type DriveSurfaceType,
 } from './inputState';
 import { soundEngine } from './SoundEngine';
 import { VoxelDucati } from '../world/vehicles/VoxelDucati';
@@ -36,8 +46,18 @@ const _introStartPos = new THREE.Vector3(46, 44, 112);
 const _introStartLook = new THREE.Vector3(0, 3, 6);
 const LOCKED_ROTATIONS: [boolean, boolean, boolean] = [false, false, false];
 
-function getZoneLabel(x: number, z: number): string {
-  if (isOnBridge(x, z)) return 'Turquoise River Bridge';
+function getZoneLabel(x: number, z: number, surfaceType: DriveSurfaceType, bridgeName?: string): string {
+  if (surfaceType === 'bridge' && bridgeName) return bridgeName;
+  if (surfaceType === 'water') {
+    for (const lg of INNER_LAGOONS) {
+      if (Math.hypot(x - lg.x, z - lg.z) < 14) {
+        if (lg.id === 'lagoon-sw') return 'South-West Emerald Lagoon';
+        if (lg.id === 'lagoon-east') return 'East Lotus Cove Lagoon';
+        return 'North-West Creek Pool';
+      }
+    }
+    return 'Turquoise River Shallows';
+  }
   if (z > 52 && Math.abs(x) < 18) return 'Pulivendula South · AP 04';
   if (z < -48 && Math.abs(x) < 30) return 'Aravalli Campus · NIIT';
   if (Math.hypot(x - ROUNDABOUT_CENTER[0], z - ROUNDABOUT_CENTER[1]) < 21) {
@@ -61,8 +81,8 @@ function createVehicleShadowTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(64, 64, 12, 64, 64, 60);
-    grad.addColorStop(0, 'rgba(8, 12, 20, 0.52)');
-    grad.addColorStop(0.6, 'rgba(8, 12, 20, 0.24)');
+    grad.addColorStop(0, 'rgba(8, 12, 20, 0.50)');
+    grad.addColorStop(0.6, 'rgba(8, 12, 20, 0.22)');
     grad.addColorStop(1, 'rgba(8, 12, 20, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
@@ -85,10 +105,17 @@ export function VehicleController() {
   const isMapOpen = useWorldStore((s) => s.isMapOpen);
   const swapBurstNonce = useWorldStore((s) => s.swapBurstNonce);
   const audioMuted = useWorldStore((s) => s.audioMuted);
+  const musicEnabled = useWorldStore((s) => s.musicEnabled);
+  const sfxEnabled = useWorldStore((s) => s.sfxEnabled);
+  const timeOfDay = useWorldStore((s) => s.timeOfDay);
 
   const vehicleUserData = useMemo(() => ({ isVehicle: true }), []);
-  const colliderArgs = useMemo<[number, number, number]>(
-    () => (vehicleType === 'f1' ? [0.98, 0.52, 1.62] : [0.58, 0.52, 1.24]),
+  // Rounded cuboid collider (borderRadius = 0.24) glides effortlessly onto sloped bridges & riverbanks
+  const colliderArgs = useMemo<[number, number, number, number]>(
+    () =>
+      vehicleType === 'f1'
+        ? [0.74, 0.28, 1.38, 0.24]
+        : [0.34, 0.28, 1.0, 0.24],
     [vehicleType],
   );
   const shadowTex = useMemo(() => createVehicleShadowTexture(), []);
@@ -115,6 +142,7 @@ export function VehicleController() {
   const speedTrapCooldownRef = useRef(0);
   const rampCooldownRef = useRef(0);
   const wasAirborneRef = useRef(false);
+  const wasInWaterRef = useRef(false);
   const squashYRef = useRef(1);
   const squashVelRef = useRef(0);
   const lookAheadRef = useRef(new THREE.Vector3());
@@ -141,6 +169,18 @@ export function VehicleController() {
   useEffect(() => {
     soundEngine.setMuted(audioMuted);
   }, [audioMuted]);
+
+  useEffect(() => {
+    soundEngine.setMusicEnabled(musicEnabled);
+  }, [musicEnabled]);
+
+  useEffect(() => {
+    soundEngine.setSfxEnabled(sfxEnabled);
+  }, [sfxEnabled]);
+
+  useEffect(() => {
+    soundEngine.setTimeOfDay(timeOfDay);
+  }, [timeOfDay]);
 
   useEffect(() => {
     if (openDrawerId || isMapOpen || viewMode === '2d') {
@@ -304,7 +344,7 @@ export function VehicleController() {
     const dt = Math.min(delta, 0.05);
     const store = useWorldStore.getState();
 
-    // Atomic Reset to Spawn inside physics loop
+    // Atomic Reset to Spawn
     if (store.resetNonce !== prevResetNonceRef.current) {
       prevResetNonceRef.current = store.resetNonce;
       introCameraState.active = false;
@@ -325,11 +365,16 @@ export function VehicleController() {
       store.triggerGpRadio('GP: Reset to Pulivendula Courtyard (AP 04).');
     }
 
-    // Atomic Teleport inside physics loop
+    // Atomic Teleport (from Map or Quick Jump)
     if (store.teleportTarget) {
       const [tx, ty, tz] = store.teleportTarget;
       introCameraState.active = false;
-      body.setTranslation({ x: tx, y: ty, z: tz }, true);
+      const bp = getBridgeDeckProfile(tx, tz);
+      const safeGroundY = bp ? Math.max(getTerrainHeight(tx, tz), bp.y) : getTerrainHeight(tx, tz);
+      body.setTranslation(
+        { x: tx, y: Math.max(ty, safeGroundY + 0.72), z: tz },
+        true,
+      );
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       yawRef.current = 0;
       _quat.setFromAxisAngle(_axisY, 0);
@@ -352,14 +397,34 @@ export function VehicleController() {
     if (boostPadTimerRef.current > 0) boostPadTimerRef.current -= dt;
     if (boostPadCooldownRef.current > 0) boostPadCooldownRef.current -= dt;
 
-    // 1. Driving Physics
     const linvel = body.linvel();
     const pos = body.translation();
 
-    if (pos.y < 0.25 || pos.y > 14) {
-      body.setTranslation({ x: pos.x, y: 0.65, z: pos.z }, true);
+    // Only recover from extreme out-of-bounds falls; allow wading smoothly to y = -0.74 seabed!
+    if (pos.y < -3.2 || pos.y > 18) {
+      const recY = Math.max(0, getTerrainHeight(pos.x, pos.z)) + 0.72;
+      body.setTranslation({ x: pos.x, y: recY, z: pos.z }, true);
       body.setLinvel({ x: linvel.x, y: 0, z: linvel.z }, true);
     }
+
+    // Surface Detection: Grand Bridge Deck vs Terrain / Sloped Bank / Shallow Water
+    const bridgeProfile = getBridgeDeckProfile(pos.x, pos.z);
+    const terrainH = getTerrainHeight(pos.x, pos.z);
+    const onBridgeTop =
+      bridgeProfile !== null && pos.y >= bridgeProfile.y - 0.05 && terrainH < bridgeProfile.y + 0.15;
+
+    const groundFloor = onBridgeTop && bridgeProfile ? bridgeProfile.y : terrainH;
+    const waterDepth =
+      !onBridgeTop && terrainH < WATER_LEVEL ? WATER_LEVEL - terrainH : 0;
+    const inWater = waterDepth > 0.05 && pos.y < WATER_LEVEL + 0.56;
+    const distToWater = Math.max(0, signedDistanceToWater(pos.x, pos.z));
+    const surfaceType: DriveSurfaceType = onBridgeTop
+      ? 'bridge'
+      : inWater
+        ? 'water'
+        : distanceToRoad(pos.x, pos.z) <= 0.6
+          ? 'asphalt'
+          : 'grass';
 
     // Embedded Boost Strip detection
     if (!isDrivingPaused && boostPadCooldownRef.current <= 0) {
@@ -402,7 +467,10 @@ export function VehicleController() {
     let fwdSpeed = linvel.x * fwdX + linvel.z * fwdZ;
     let latSpeed = linvel.x * rightX + linvel.z * rightZ;
 
-    const baseMaxSpeed = store.vehicleType === 'f1' ? 27.5 : 24.0;
+    // Tactile Water Drag when wading in rivers or lagoons (responsive, never trapped)
+    const waterDragScale = inWater ? 1 - Math.min(0.28, waterDepth * 0.44) : 1.0;
+
+    const baseMaxSpeed = (store.vehicleType === 'f1' ? 27.5 : 24.0) * waterDragScale;
     const maxSpeed = isBoostPadActive
       ? baseMaxSpeed * 1.52
       : boostInput
@@ -410,8 +478,9 @@ export function VehicleController() {
         : baseMaxSpeed;
     const accelRate =
       (store.vehicleType === 'f1' ? 36 : 31) *
-      (isBoostPadActive ? 1.8 : boostInput ? 1.45 : 1);
-    const reverseMax = 12;
+      (isBoostPadActive ? 1.8 : boostInput ? 1.45 : 1) *
+      (inWater ? 0.85 : 1);
+    const reverseMax = 12 * waterDragScale;
 
     if (isBoostPadActive && fwdSpeed < maxSpeed * 0.92) {
       fwdSpeed = Math.max(fwdSpeed + accelRate * 1.4 * dt, baseMaxSpeed * 1.15);
@@ -420,8 +489,8 @@ export function VehicleController() {
     } else if (backwardInput) {
       fwdSpeed -= accelRate * 0.85 * dt;
     } else {
-      const drag = Math.exp(-2.8 * dt);
-      fwdSpeed *= drag;
+      const coastRate = inWater ? 4.4 : 2.8;
+      fwdSpeed *= Math.exp(-coastRate * dt);
       if (Math.abs(fwdSpeed) < 0.08) fwdSpeed = 0;
     }
 
@@ -434,13 +503,20 @@ export function VehicleController() {
     const speedMag = Math.abs(fwdSpeed);
     const speedFactor = THREE.MathUtils.clamp(speedMag / 5.5, 0.25, 1.0);
     const reverseFlip = fwdSpeed < -0.5 ? -1 : 1;
-    const turnSpeed = (store.vehicleType === 'f1' ? 2.45 : 2.75) * (brakeInput ? 1.28 : 1.0);
+    const turnSpeed =
+      (store.vehicleType === 'f1' ? 2.45 : 2.75) *
+      (brakeInput ? 1.28 : 1.0) *
+      (inWater ? 0.9 : 1.0);
 
     if (steerRaw !== 0 && (speedMag > 0.35 || forwardInput || backwardInput)) {
       yawRef.current += steerRaw * turnSpeed * speedFactor * reverseFlip * dt;
     }
 
-    const latGrip = brakeInput ? Math.exp(-3.2 * dt) : Math.exp(-12.5 * dt);
+    const latGrip = brakeInput
+      ? Math.exp(-3.2 * dt)
+      : inWater
+        ? Math.exp(-8.5 * dt)
+        : Math.exp(-12.5 * dt);
     latSpeed *= latGrip;
 
     const newFwdX = -Math.sin(yawRef.current);
@@ -473,9 +549,14 @@ export function VehicleController() {
 
     speedScalarRef.current = fwdSpeed;
     const kmh = Math.hypot(outVx, outVz) * 3.4;
-    const isAirborne = pos.y > 1.05 && !isOnBridge(pos.x, pos.z);
+    const isAirborne = !onBridgeTop && pos.y > groundFloor + 1.05;
 
-    if (wasAirborneRef.current && !isAirborne && pos.y < 0.78) {
+    if (inWater && !wasInWaterRef.current && kmh > 10) {
+      soundEngine.playWaterSplash(Math.min(1, kmh / 65));
+    }
+    wasInWaterRef.current = inWater;
+
+    if (wasAirborneRef.current && !isAirborne && pos.y < groundFloor + 0.78) {
       squashYRef.current = 0.8;
       squashVelRef.current = 2.6;
       soundEngine.playObstacleThud(0.45);
@@ -490,12 +571,24 @@ export function VehicleController() {
       1.18,
     );
 
-    // 2. Visual suspension lean, pitch & contact shadow
+    // 2. Visual suspension lean, terrain/bridge slope pitch & contact shadow
     if (visualGroupRef.current) {
       const targetRoll =
         steerRaw *
         (store.vehicleType === 'ducati' ? 0.34 : 0.08) *
         THREE.MathUtils.clamp(speedMag / 13, 0, 1);
+
+      // Compute physical slope pitch along forward axis so bike/F1 nose tilts along bridge arches & riverbanks
+      let terrainPitch = 0;
+      if (!isAirborne) {
+        if (onBridgeTop && bridgeProfile) {
+          terrainPitch = Math.atan(bridgeProfile.slopeZ * newFwdZ);
+        } else {
+          const hAhead = getTerrainHeight(pos.x + newFwdX * 0.7, pos.z + newFwdZ * 0.7);
+          const hBehind = getTerrainHeight(pos.x - newFwdX * 0.7, pos.z - newFwdZ * 0.7);
+          terrainPitch = THREE.MathUtils.clamp(Math.atan2(hAhead - hBehind, 1.4), -0.25, 0.25);
+        }
+      }
 
       const accelPitch = THREE.MathUtils.clamp(accelDelta * 0.0032, -0.09, 0.11);
       const boostPitch = boostInput
@@ -504,7 +597,7 @@ export function VehicleController() {
           : 0.04
         : 0;
       const airPitch = isAirborne ? THREE.MathUtils.clamp(outVy * 0.035, -0.26, 0.32) : 0;
-      const targetPitch = accelPitch + boostPitch + airPitch;
+      const targetPitch = terrainPitch + accelPitch + boostPitch + airPitch;
 
       visualGroupRef.current.rotation.z = THREE.MathUtils.lerp(
         visualGroupRef.current.rotation.z,
@@ -514,11 +607,11 @@ export function VehicleController() {
       visualGroupRef.current.rotation.x = THREE.MathUtils.lerp(
         visualGroupRef.current.rotation.x,
         targetPitch,
-        0.16,
+        0.18,
       );
       visualGroupRef.current.position.y =
         !isAirborne && speedMag > 1
-          ? Math.sin(performance.now() * 0.025) * 0.02
+          ? Math.sin(performance.now() * 0.025) * 0.018
           : 0;
 
       const invSq = 1 / Math.sqrt(squashYRef.current);
@@ -530,9 +623,8 @@ export function VehicleController() {
     }
 
     if (contactShadowRef.current) {
-      const groundFloor = isOnBridge(pos.x, pos.z) ? Math.max(0.03, pos.y - 0.56) : 0.036;
       const heightAboveGround = Math.max(0, pos.y - groundFloor - 0.52);
-      contactShadowRef.current.position.y = groundFloor - pos.y;
+      contactShadowRef.current.position.y = groundFloor + 0.036 - pos.y;
       const shadowScale = Math.max(0.55, 1 - heightAboveGround * 0.12);
       contactShadowRef.current.scale.set(
         (store.vehicleType === 'f1' ? 2.4 : 1.5) * shadowScale,
@@ -540,10 +632,12 @@ export function VehicleController() {
         1,
       );
       const mat = contactShadowRef.current.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.max(0.18, 0.58 - heightAboveGround * 0.12);
+      mat.opacity = inWater
+        ? 0.25
+        : Math.max(0.18, 0.58 - heightAboveGround * 0.12);
     }
 
-    // 3. Live Pose & Sound
+    // 3. Live Pose & Layered Soundscape
     liveVehiclePose.x = pos.x;
     liveVehiclePose.y = pos.y;
     liveVehiclePose.z = pos.z;
@@ -551,17 +645,23 @@ export function VehicleController() {
     liveVehiclePose.speedKmh = kmh;
     liveVehiclePose.vx = outVx;
     liveVehiclePose.vz = outVz;
-    liveVehiclePose.isDrifting = brakeInput && speedMag > 4;
+    liveVehiclePose.isDrifting = brakeInput && speedMag > 4 && !inWater;
     liveVehiclePose.isBoosting = boostInput;
     liveVehiclePose.isBoostPadActive = isBoostPadActive;
     liveVehiclePose.isAirborne = isAirborne;
+    liveVehiclePose.inWater = inWater;
+    liveVehiclePose.waterDepth = waterDepth;
+    liveVehiclePose.distToWater = distToWater;
+    liveVehiclePose.surfaceType = surfaceType;
 
-    soundEngine.updateEngine(
-      kmh,
-      boostInput,
-      store.vehicleType,
-      store.viewMode === '3d',
-    );
+    soundEngine.updateVehicleAudio({
+      speedKmh: kmh,
+      isBoosting: boostInput,
+      vehicleType: store.vehicleType,
+      surfaceType,
+      distToWater,
+      active: store.viewMode === '3d',
+    });
 
     // 4. Camera Swoop Intro (2.2s) -> Smooth Chase Follow + Velocity Look-Ahead + Dynamic FOV
     if (store.viewMode === '3d') {
@@ -692,7 +792,7 @@ export function VehicleController() {
       padProgressRef.current = Math.max(0, padProgressRef.current - dt * 2.2);
     }
 
-    // 7. Pit-Box Swap Bay at [-16.8, 4]
+    // 7. Pit-Box Swap Bay
     const pitDist = Math.hypot(
       pos.x - PIT_SWAP_COORDS[0],
       pos.z - PIT_SWAP_COORDS[1],
@@ -748,11 +848,14 @@ export function VehicleController() {
         speedKmh: kmh,
         isBoosting: boostInput,
         isBoostPadActive,
+        inWater,
         x: pos.x,
         z: pos.z,
         yaw: yawRef.current,
       });
-      store.setActiveZone(getZoneLabel(pos.x, pos.z));
+      store.setActiveZone(
+        getZoneLabel(pos.x, pos.z, surfaceType, bridgeProfile?.bridge.name),
+      );
       store.setPadState(activePadRef.current, padProgressRef.current);
       store.setPitSwapProgress(pitProgressRef.current);
     }
@@ -766,7 +869,7 @@ export function VehicleController() {
       colliders={false}
       enabledRotations={LOCKED_ROTATIONS}
       mass={14}
-      linearDamping={0.2}
+      linearDamping={0.18}
       userData={vehicleUserData}
       onCollisionEnter={(payload) => {
         const other = payload.other.rigidBody;
@@ -783,52 +886,54 @@ export function VehicleController() {
         }
       }}
     >
-      <CuboidCollider
+      <RoundCuboidCollider
         args={colliderArgs}
         mass={14}
         friction={0}
-        restitution={0.2}
+        restitution={0.15}
       />
 
-      <mesh
-        ref={contactShadowRef}
-        position={[0, -0.48, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-      >
-        <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial
-          map={shadowTex}
-          transparent
-          opacity={0.58}
-          depthWrite={false}
-        />
-      </mesh>
-
-      <group ref={visualGroupRef} scale={1.18}>
-        {vehicleType === 'ducati' ? (
-          <VoxelDucati
-            speedRef={speedScalarRef}
-            steerRef={steerInputRef}
-            brakingRef={brakingRef}
-            boostingRef={boostingRef}
+      <group name="player-vehicle-root">
+        <mesh
+          ref={contactShadowRef}
+          position={[0, -0.48, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+        >
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial
+            map={shadowTex}
+            transparent
+            depthWrite={false}
+            opacity={0.56}
           />
-        ) : (
-          <VoxelF1Car
-            speedRef={speedScalarRef}
-            steerRef={steerInputRef}
-            brakingRef={brakingRef}
-            boostingRef={boostingRef}
-          />
-        )}
-      </group>
+        </mesh>
 
-      <group ref={burstGroupRef} visible={false}>
-        {burstDirections.map((b, i) => (
-          <mesh key={i}>
-            <boxGeometry args={[0.38, 0.38, 0.38]} />
-            <meshStandardMaterial color={b.color} roughness={0.6} />
-          </mesh>
-        ))}
+        <group ref={visualGroupRef} position={[0, -0.52, 0]}>
+          {vehicleType === 'ducati' ? (
+            <VoxelDucati
+              speedRef={speedScalarRef}
+              steerRef={steerInputRef}
+              brakingRef={brakingRef}
+              boostingRef={boostingRef}
+            />
+          ) : (
+            <VoxelF1Car
+              speedRef={speedScalarRef}
+              steerRef={steerInputRef}
+              brakingRef={brakingRef}
+              boostingRef={boostingRef}
+            />
+          )}
+        </group>
+
+        <group ref={burstGroupRef} visible={false}>
+          {burstDirections.map((b, i) => (
+            <mesh key={i}>
+              <boxGeometry args={[0.26, 0.26, 0.26]} />
+              <meshStandardMaterial color={b.color} roughness={0.6} />
+            </mesh>
+          ))}
+        </group>
       </group>
     </RigidBody>
   );

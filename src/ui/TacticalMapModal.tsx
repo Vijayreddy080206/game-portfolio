@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, Compass, MapPin, Navigation, X } from 'lucide-react';
 import { LANDMARKS, type LandmarkItem } from '../data/journeyData';
 import { useWorldStore } from '../store/useWorldStore';
-import { TacticalIslandSvg } from './TacticalIslandSvg';
+import { TacticalMapView } from './TacticalMapView';
 import { soundEngine } from '../engine/SoundEngine';
 import { clearDriveInput } from '../engine/inputState';
 
@@ -62,10 +62,10 @@ export function TacticalMapModal() {
             </div>
             <div>
               <h2 className="font-display text-lg font-bold text-white leading-tight">
-                NH-44 Tactical Island Blueprint
+                NH-44 3D Satellite Island Map
               </h2>
               <p className="text-xs font-mono-tech text-slate-400">
-                {discoveredIds.length}/{LANDMARKS.length} Landmarks Discovered · Click any pin or card to drive there
+                {discoveredIds.length}/{LANDMARKS.length} Landmarks Discovered · Live 3D overhead render · Click any diamond pin or stop to drive there
               </p>
             </div>
           </div>
@@ -106,10 +106,10 @@ export function TacticalMapModal() {
 
         {/* Body */}
         <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-          {/* Interactive Blueprint Map */}
+          {/* Interactive 3D Overhead Rendered Map */}
           <div className="lg:col-span-7 p-4 sm:p-6 flex items-center justify-center bg-[#0F2434]/50">
             <div className="w-full max-w-[490px] aspect-square rounded-2xl overflow-hidden border border-white/15 shadow-xl">
-              <TacticalIslandSvg
+              <TacticalMapView
                 vehiclePos={vehicleMapPos}
                 vehicleYaw={vehicleMapYaw}
                 discoveredIds={discoveredIds}
