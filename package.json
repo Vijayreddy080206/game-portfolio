@@ -1,6 +1,6 @@
 {
-  "name": "bruno-simon-folio-2025",
-  "version": "0.0.0",
+  "name": "vijay-reddy-3d-portfolio",
+  "version": "1.0.0",
   "main": "index.js",
   "type": "module",
   "scripts": {
@@ -9,9 +9,13 @@
     "preview": "vite preview",
     "compress": "node scripts/compress.js static/"
   },
-  "author": "",
+  "author": "Vijay Vardhan Reddy Yammanuru",
   "license": "ISC",
-  "description": "",
+  "description": "Interactive 3D Data Science, AI/ML & Full-Stack Portfolio of Vijay Vardhan Reddy Yammanuru",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Vijayreddy080206/game-portfolio"
+  },
   "dependencies": {
     "@dimforge/rapier3d": "^0.19.3",
     "@gltf-transform/cli": "^4.1.0",

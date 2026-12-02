@@ -465,18 +465,19 @@ export class LabArea extends Area
                 resource = {}
                 resource.loaded = false
 
-                const loader = this.game.resourcesLoader.getLoader('textureKtx')
+                const loader = this.game.resourcesLoader.getLoader('texture')
 
                 loader.load(
                     path,
                     (loadedTexture) =>
                     {
                         resource.texture = loadedTexture
-                        resource.colorSpace = THREE.SRGBColorSpace
-                        resource.flipY = false
-                        resource.magFilter = THREE.LinearFilter
-                        resource.minFilter = THREE.LinearFilter
-                        resource.generateMipmaps = false
+                        loadedTexture.colorSpace = THREE.SRGBColorSpace
+                        loadedTexture.flipY = false
+                        loadedTexture.magFilter = THREE.LinearFilter
+                        loadedTexture.minFilter = THREE.LinearFilter
+                        loadedTexture.generateMipmaps = false
+                        loadedTexture.needsUpdate = true
 
                         resource.loaded = true
                         
@@ -838,7 +839,7 @@ export class LabArea extends Area
                         if(mini.startedLoading)
                             return
 
-                        const loader = this.game.resourcesLoader.getLoader('textureKtx')
+                        const loader = this.game.resourcesLoader.getLoader('texture')
 
                         loader.load(
                             `lab/images/${project.imageMini}`,
@@ -853,6 +854,7 @@ export class LabArea extends Area
                                 loadedTexture.magFilter = THREE.LinearFilter
                                 loadedTexture.minFilter = THREE.LinearFilter
                                 loadedTexture.generateMipmaps = false
+                                loadedTexture.needsUpdate = true
 
                                 const material = new MeshDefaultMaterial({
                                     colorNode: textureColor,

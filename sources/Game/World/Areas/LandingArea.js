@@ -21,10 +21,82 @@ export class LandingArea extends Area
         this.setAchievement()
     }
 
+    createLetterGeometry(char, height = 1.44, depth = 0.42, sampleUv = [ 0.7356, 0.5 ])
+    {
+        const s = height
+        const toShape = (pts, holes = []) =>
+        {
+            const shape = new THREE.Shape()
+            shape.moveTo(pts[0][0] * s, pts[0][1] * s)
+            for(let i = 1; i < pts.length; i++)
+                shape.lineTo(pts[i][0] * s, pts[i][1] * s)
+            shape.closePath()
+
+            for(const holePts of holes)
+            {
+                const hole = new THREE.Path()
+                hole.moveTo(holePts[0][0] * s, holePts[0][1] * s)
+                for(let i = 1; i < holePts.length; i++)
+                    hole.lineTo(holePts[i][0] * s, holePts[i][1] * s)
+                hole.closePath()
+                shape.holes.push(hole)
+            }
+            return shape
+        }
+
+        const glyphs = {
+            V: toShape([[0,1],[0.31,0],[0.55,0],[0.86,1],[0.64,1],[0.43,0.28],[0.22,1]]),
+            I: toShape([[0,0],[0.26,0],[0.26,1],[0,1]]),
+            J: toShape([[0.14,0],[0.58,0],[0.72,0.16],[0.72,1],[0.48,1],[0.48,0.24],[0.42,0.19],[0.28,0.19],[0.23,0.24],[0.23,0.35],[0,0.35],[0,0.16]]),
+            A: toShape(
+                [[0,0],[0.23,0],[0.28,0.20],[0.58,0.20],[0.63,0],[0.86,0],[0.56,1],[0.30,1]],
+                [[[0.43,0.76],[0.53,0.38],[0.33,0.38]]]
+            ),
+            Y: toShape([[0.31,0],[0.53,0],[0.53,0.42],[0.84,1],[0.59,1],[0.42,0.62],[0.25,1],[0,1],[0.31,0.42]]),
+            R: toShape(
+                [[0,0],[0.23,0],[0.23,0.40],[0.37,0.40],[0.53,0],[0.76,0],[0.57,0.45],[0.70,0.54],[0.74,0.68],[0.74,0.84],[0.66,0.96],[0.52,1],[0,1]],
+                [[[0.23,0.82],[0.48,0.82],[0.53,0.77],[0.53,0.63],[0.48,0.58],[0.23,0.58]]]
+            ),
+            E: toShape([[0,0],[0.58,0],[0.58,0.19],[0.21,0.19],[0.21,0.41],[0.50,0.41],[0.50,0.60],[0.21,0.60],[0.21,0.81],[0.58,0.81],[0.58,1],[0,1]]),
+            D: toShape(
+                [[0,0],[0.56,0],[0.74,0.10],[0.82,0.28],[0.82,0.72],[0.74,0.90],[0.56,1],[0,1]],
+                [[[0.23,0.80],[0.51,0.80],[0.59,0.72],[0.59,0.28],[0.51,0.20],[0.23,0.20]]]
+            ),
+        }
+
+        const shape = glyphs[char] || glyphs.I
+        const geometry = new THREE.ExtrudeGeometry(shape, {
+            depth: depth - 0.04,
+            bevelEnabled: true,
+            bevelThickness: 0.02,
+            bevelSize: 0.02,
+            bevelSegments: 1,
+            curveSegments: 4
+        })
+        geometry.center()
+        geometry.computeVertexNormals()
+
+        // Match palette UV sample from the original GLB letter mesh
+        const count = geometry.attributes.position.count
+        const uvArray = new Float32Array(count * 2)
+        for(let i = 0; i < count; i++)
+        {
+            uvArray[i * 2] = sampleUv[0]
+            uvArray[i * 2 + 1] = sampleUv[1]
+        }
+        geometry.setAttribute('uv', new THREE.BufferAttribute(uvArray, 2))
+        geometry.computeBoundingBox()
+        geometry.computeBoundingSphere()
+
+        return geometry
+    }
+
     setLetters()
     {
-        const references = this.references.items.get('letters')
+        const references = [...this.references.items.get('letters')].sort((a, b) => a.position.x - b.position.x)
+        const targetLetters = ['V', 'I', 'J', 'A', 'Y', 'R', 'E', 'D', 'D', 'Y']
 
+        let index = 0
         for(const reference of references)
         {
             const physical = reference.userData.object.physical
@@ -34,6 +106,39 @@ export class LandingArea extends Area
             {
                 this.game.audio.groups.get('hitBrick').playRandomNext(force, position)
             }
+
+            const char = targetLetters[index]
+            if(char)
+            {
+                reference.traverse((child) =>
+                {
+                    if(child.isMesh)
+                    {
+                        const origGeom = child.geometry
+                        const origUvAttr = origGeom?.attributes?.uv
+                        const sampleUv = origUvAttr && origUvAttr.count > 0
+                            ? [ origUvAttr.getX(0), origUvAttr.getY(0) ]
+                            : [ 0.7356, 0.5 ]
+
+                        let height = 1.44
+                        let depth = 0.44
+                        if(origGeom)
+                        {
+                            if(!origGeom.boundingBox)
+                                origGeom.computeBoundingBox()
+                            const size = new THREE.Vector3()
+                            origGeom.boundingBox.getSize(size)
+                            if(size.y > 0.2) height = size.y
+                            if(size.z > 0.1) depth = size.z
+                            origGeom.dispose()
+                        }
+
+                        child.geometry = this.createLetterGeometry(char, height, depth, sampleUv)
+                    }
+                })
+            }
+
+            index++
         }
     }
 

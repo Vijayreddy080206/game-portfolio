@@ -1,6 +1,7 @@
 import { Events } from './Events.js'
 import { Game } from './Game.js'
 import { Tabs } from './Tabs.js'
+import projectsData from '../data/projects.js'
 
 export class Modals
 {
@@ -21,6 +22,7 @@ export class Modals
 
         this.setClose()
         this.setItems()
+        this.setCv()
         this.preopen()
         
         this.element.addEventListener('transitionend', () =>
@@ -186,6 +188,80 @@ export class Modals
         this.current.isOpen = false
         this.events.trigger('close')
         this.current.events.trigger('close')
+    }
+
+    setCv()
+    {
+        const trigger = document.querySelector('.js-cv-trigger')
+        if(trigger)
+        {
+            trigger.addEventListener('click', (event) =>
+            {
+                event.preventDefault()
+                this.open('cv')
+            })
+            trigger.addEventListener('keydown', (event) =>
+            {
+                if(event.key === ' ' || event.key === 'Enter')
+                {
+                    event.preventDefault()
+                    this.open('cv')
+                }
+            })
+        }
+
+        const printBtn = this.element.querySelector('.js-cv-print')
+        if(printBtn)
+        {
+            printBtn.addEventListener('click', () =>
+            {
+                window.print()
+            })
+        }
+
+        const grid = this.element.querySelector('.js-cv-projects')
+        if(grid)
+        {
+            const summaries = {
+                'F1 Race Strategy Engine': 'Monte Carlo Tree Search pit-wall strategy simulator with live tyre degradation modeling and real-time WebSocket telemetry dashboards.',
+                'Engineer GP — F1 24 AI': 'Live F1 24 AI race engineer processing UDP telemetry, sector deltas, rival gaps, ERS battery, fuel load, and weather radar for pit-wall audio coaching.',
+                'Ionic Pulse UHNI Wealth MIS': 'Automated ₹850 Cr UHNI wealth reconciliation suite with MySQL/Python pipelines, a 2-page Power BI executive dashboard, and Excel exception reporting.',
+                'GenAI University Assistant': 'Production RAG platform with PII scrubbing, Google OAuth 2.0, multi-tier Docker microservices (Nginx/Express/FastAPI), CI/CD, and 18 automated tests.',
+                'Multi-Agent YouTube Studio': 'Cyclic Actor-Critic multi-agent studio orchestrating scriptwriting, quality rubrics, and parallel SEO/thumbnail optimization agents.',
+                'NeuroLens EdTech Analyzer': 'Cognitive-load video analytics platform powered by Meta’s TRIBE v2 neural model to measure learner engagement and complexity.',
+                'Memory Forensics (MFAT)': 'Automated memory dump forensics & YARA malware scanning capstone with full-stack MERN dashboard and Jenkins CI/CD pipeline.',
+                'Hospital Readmission & Fairness': 'Clinical diabetes readmission pipeline comparing Logistic Regression, Decision Trees, and Random Forest with demographic subgroup fairness evaluation.',
+                'Hoshitha Boutique (MERN)': 'End-to-end full-stack e-commerce web application built from Figma designs with secure authentication, deployed on Vercel and Render.'
+            }
+
+            grid.innerHTML = ''
+            for(const proj of projectsData)
+            {
+                const card = document.createElement('a')
+                card.className = 'cv-project-card'
+                card.href = proj.url
+                card.target = '_blank'
+                card.rel = 'noreferrer'
+
+                const titleEl = document.createElement('div')
+                titleEl.className = 'cv-project-title'
+                titleEl.textContent = proj.title
+
+                const descEl = document.createElement('div')
+                descEl.className = 'cv-project-desc'
+                descEl.textContent = summaries[proj.title] || proj.attributes?.at || ''
+
+                const tagsEl = document.createElement('div')
+                tagsEl.className = 'cv-project-tags'
+                const roles = Array.isArray(proj.attributes?.role) ? proj.attributes.role : [proj.attributes?.role].filter(Boolean)
+                tagsEl.textContent = roles.join(' · ')
+
+                card.appendChild(titleEl)
+                card.appendChild(descEl)
+                card.appendChild(tagsEl)
+                grid.appendChild(card)
+            }
+        }
     }
 
     preopen()

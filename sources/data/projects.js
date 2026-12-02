@@ -1,162 +1,164 @@
 export default [
     {
-        title: 'Three.js Journey',
-        titleSmall: [ 'Three.js', 'Journey' ],
-        url: 'https://threejs-journey.com',
+        title: 'F1 Race Strategy Engine',
+        titleSmall: [ 'F1 Strategy', 'Engine' ],
+        url: 'https://github.com/Vijayreddy080206/f1-strategy-system',
         attributes:
         {
-            role: [ 'developer', 'formater' ],
-            with: [ 'Hervé Studio', 'Bonhomme Paris' ]
+            role: [ 'Python', 'MCTS', 'FastF1' ],
+            at: [ 'Pit-Wall', 'Simulator' ],
+            with: [ 'WebSockets', 'Tyre Curves' ]
         },
-        distinctions: [ 'fwa' ], // 'awwwards', 'fwa', 'cssda'
+        distinctions: [],
         images:
         [
-            'threejs-journey-1.ktx',
-            'threejs-journey-2.ktx',
-            'threejs-journey-3.ktx',
-            'threejs-journey-4.ktx',
-            'threejs-journey-5.ktx',
-        ]
-    },
-    // {
-    //     title: 'Chartogne Taillet',
-    //     titleSmall: [ 'Chartogne', 'Taillet' ],
-    //     url: 'https://chartogne-taillet.com',
-    //     attributes:
-    //     {
-    //         at: 'Immersive Garden',
-    //         role: 'WebGL developer',
-    //         with: 'Rémi Tran'
-    //     },
-    //     distinctions: [ 'awwwards', 'cssda', 'fwa' ], // 'awwwards', 'fwa', 'cssda'
-    //     images:
-    //     [
-    //         'chartogne-taillet-1.ktx',
-    //         'chartogne-taillet-2.ktx',
-    //         'chartogne-taillet-3.ktx',
-    //     ]
-    // },
-    {
-        title: 'Bonhomme | 10 ans',
-        titleSmall: [ 'Bonhomme', '10 ans' ],
-        url: 'https://anniversary.bonhommeparis.com',
-        attributes:
-        {
-            role: 'WebGL developer',
-            with: 'Bonhomme Paris'
-        },
-        distinctions: [ 'awwwards', 'fwa' ],
-        images:
-        [
-            'bonhomme-10-ans-1.ktx',
-            'bonhomme-10-ans-2.ktx',
-            'bonhomme-10-ans-3.ktx',
+            'f1-strategy-1.png',
+            'f1-strategy-2.png',
+            'f1-strategy-3.png',
         ]
     },
     {
-        title: 'Madbox',
-        titleSmall: [ 'Madbox' ],
-        url: 'https://madbox.io',
+        title: 'Engineer GP — F1 24 AI',
+        titleSmall: [ 'Engineer GP', 'F1 24 AI' ],
+        url: 'https://github.com/Vijayreddy080206',
         attributes:
         {
-            role: 'WebGL developer',
-            at: 'Hervé Studio',
-            with: 'Lei Xing'
+            role: [ 'Python', 'UDP AI', 'Voice' ],
+            at: [ 'Live Race', 'Engineer' ],
+            with: [ 'ERS & Fuel', '60Hz Stream' ]
         },
-        distinctions: [ 'awwwards' ],
+        distinctions: [],
         images:
         [
-            'madbox-1.ktx',
-            'madbox-2.ktx',
-            'madbox-3.ktx',
+            'engineer-gp-1.png',
+            'engineer-gp-2.png',
+            'engineer-gp-3.png',
         ]
     },
     {
-        title: 'Luni',
-        titleSmall: [ 'Luni' ],
-        url: 'https://www.luni.app',
+        title: 'Ionic Pulse UHNI Wealth MIS',
+        titleSmall: [ 'Ionic Pulse', 'Wealth MIS' ],
+        url: 'https://github.com/Vijayreddy080206/Ionic-Pulse-UHNI-Wealth-MIS-Automated-Reconciliation-Suite',
         attributes:
         {
-            role: 'WebGL developer',
-            at: 'Hervé Studio',
-            with: 'Loïc Belaidremesal'
+            role: [ 'Python', 'MySQL', 'Power BI' ],
+            at: [ '₹850 Cr', 'Wealth MIS' ],
+            with: [ 'DAX KPIs', 'Excel Recon' ]
         },
-        distinctions: [ 'awwwards', 'fwa' ],
+        distinctions: [],
         images:
         [
-            'luni-1.ktx',
-            'luni-2.ktx',
-            'luni-3.ktx',
-            'luni-4.ktx',
+            'ionic-pulse-1.png',
+            'ionic-pulse-2.png',
+            'ionic-pulse-3.png',
         ]
     },
     {
-        title: 'Scout',
-        titleSmall: [ 'Scout' ],
-        url: 'https://scout-omega.vercel.app',
+        title: 'GenAI University Assistant',
+        titleSmall: [ 'GenAI Univ', 'RAG Assistant' ],
+        url: 'https://github.com/Vijayreddy080206/GenAI_University_Knowledge',
         attributes:
         {
-            role: 'WebGL developer',
-            at: 'Hervé Studio'
+            role: [ 'Gemini API', 'ChromaDB', 'FastAPI' ],
+            at: [ 'University', 'RAG Core' ],
+            with: [ 'Docker CI', '18 Tests' ]
         },
-        distinctions: [  ],
+        distinctions: [],
         images:
         [
-            'scout-1.ktx',
-            'scout-2.ktx',
-            'scout-3.ktx',
+            'genai-rag-1.png',
+            'genai-rag-2.png',
+            'genai-rag-3.png',
         ]
     },
     {
-        title: 'Prior Holdings',
-        titleSmall: [ 'Prio', 'Holdings' ],
-        url: 'https://prior.co.jp/discover/en',
+        title: 'Multi-Agent YouTube Studio',
+        titleSmall: [ 'Multi-Agent', 'YT Studio' ],
+        url: 'https://github.com/Vijayreddy080206',
         attributes:
         {
-            role: [ 'Front developer', 'WebGL developer' ],
-            at: 'Immersive Garden'
+            role: [ 'LangGraph', 'FastAPI', 'React 19' ],
+            at: [ 'Actor-Critic', 'Studio' ],
+            with: [ 'Pydantic v2', 'SEO Agents' ]
         },
-        distinctions: [ 'awwwards', 'cssda', 'fwa' ],
+        distinctions: [],
         images:
         [
-            'prior-1.ktx',
-            'prior-2.ktx',
-            'prior-3.ktx',
+            'youtube-studio-1.png',
+            'youtube-studio-2.png',
+            'youtube-studio-3.png',
         ]
     },
     {
-        title: 'Orano',
-        titleSmall:  'Orano',
-        url: 'https://www.orano.group/experience/innovation/en',
+        title: 'NeuroLens EdTech Analyzer',
+        titleSmall: [ 'NeuroLens', 'EdTech AI' ],
+        url: 'https://github.com/Vijayreddy080206',
         attributes:
         {
-            role: [ 'Front developer', 'WebGL developer' ],
-            at: 'Immersive Garden'
+            role: [ 'PyTorch', 'TRIBE v2', 'FastAPI' ],
+            at: [ 'Cognitive', 'Load AI' ],
+            with: [ 'FFmpeg', 'Neural Curve' ]
         },
-        distinctions: [ 'awwwards', 'cssda', 'fwa' ],
+        distinctions: [],
         images:
         [
-            'orano-1.ktx',
-            'orano-2.ktx',
-            'orano-3.ktx',
+            'neurolens-1.png',
+            'neurolens-2.png',
+            'neurolens-3.png',
         ]
     },
     {
-        title: 'Citrix / Redbull',
-        titleSmall: ['Citrix', 'Redbull'],
-        url: 'https://thenewmobileworkforce.imm-g-prod.com',
+        title: 'Memory Forensics (MFAT)',
+        titleSmall: [ 'Memory', 'Forensics' ],
+        url: 'https://github.com/Vijayreddy080206',
         attributes:
         {
-            role: [ 'WebGL developer' ],
-            at: 'Immersive Garden',
-            with: [ 'Damien Doussaud', 'Quentin Leclercq' ]
+            role: [ 'Volatility 3', 'YARA', 'MERN' ],
+            at: [ 'DFIR Lab', 'Capstone' ],
+            with: [ 'Docker', 'Jenkins CI' ]
         },
-        distinctions: [ 'awwwards', 'cssda', 'fwa' ],
+        distinctions: [],
         images:
         [
-            'citrix-redbull-1.ktx',
-            'citrix-redbull-2.ktx',
-            'citrix-redbull-3.ktx',
+            'mfat-1.png',
+            'mfat-2.png',
+            'mfat-3.png',
+        ]
+    },
+    {
+        title: 'Hospital Readmission & Fairness',
+        titleSmall: [ 'Hospital ML', '& Fairness' ],
+        url: 'https://github.com/Vijayreddy080206',
+        attributes:
+        {
+            role: [ 'Scikit-learn', 'Pandas', 'ML Audit' ],
+            at: [ 'Clinical', 'Readmission' ],
+            with: [ 'Random', 'Forest' ]
+        },
+        distinctions: [],
+        images:
+        [
+            'hospital-ml-1.png',
+            'hospital-ml-2.png',
+            'hospital-ml-3.png',
+        ]
+    },
+    {
+        title: 'Hoshitha Boutique (MERN)',
+        titleSmall: [ 'Hoshitha', 'Boutique' ],
+        url: 'https://github.com/Vijayreddy080206/hoshitha-boutique',
+        attributes:
+        {
+            role: [ 'React', 'Node.js', 'MongoDB' ],
+            at: [ 'E-Commerce', 'Full-Stack' ],
+            with: [ 'Tailwind', 'Vercel' ]
+        },
+        distinctions: [],
+        images:
+        [
+            'hoshitha-boutique-1.png',
+            'hoshitha-boutique-2.png',
+            'hoshitha-boutique-3.png',
         ]
     }
 ]
