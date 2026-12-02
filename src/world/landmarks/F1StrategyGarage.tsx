@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
-import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL, type VoxelBox } from '../../engine/voxelBuilder';
+import {
+  buildBeveledBoxGeo,
+  mergeColoredGeometries,
+  STYLIZED_LOWPOLY_MATERIAL,
+  type ColoredGeometryPart,
+} from '../../engine/voxelBuilder';
 import { useWorldStore } from '../../store/useWorldStore';
 import { soundEngine } from '../../engine/SoundEngine';
 import { PIT_SWAP_COORDS } from '../../data/journeyData';
@@ -16,47 +21,46 @@ export function F1StrategyGarage() {
   const chevronsRef = useRef<THREE.Group>(null);
 
   const { garageGeo, radarGeo } = useMemo(() => {
-    const boxes: VoxelBox[] = [
-      // Base concrete pit apron & contact skirt
-      { x: 0, y: 0.08, z: 0, w: 9.8, h: 0.16, d: 11.4, color: '#475569' },
-      // Entrance step apron facing -X toward [8.5, 6] pull-off bay
-      { x: -4.2, y: 0.12, z: 0, w: 1.6, h: 0.18, d: 7.4, color: '#94A3B8' },
-      // Main Scuderia red & white pit building
-      { x: 1.5, y: 2.25, z: 0, w: 6.0, h: 4.3, d: 9.8, color: '#DC0000' },
-      { x: 1.5, y: 4.6, z: 0, w: 6.8, h: 0.5, d: 10.6, color: '#F8FAFC' },
-      { x: 1.5, y: 5.05, z: 0, w: 6.0, h: 0.4, d: 9.8, color: '#1E1E24' },
-      // Rooftop AC units & telemetry antenna box
-      { x: 2.2, y: 5.5, z: -2.6, w: 1.8, h: 0.55, d: 1.6, color: '#94A3B8' },
-      { x: 2.2, y: 5.5, z: 2.6, w: 1.8, h: 0.55, d: 1.6, color: '#64748B' },
-      // Overhanging pit canopy toward pull-off bay (-X)
-      { x: -2.5, y: 3.45, z: 0, w: 3.8, h: 0.38, d: 10.0, color: '#F8FAFC' },
-      { x: -4.0, y: 1.7, z: -4.4, w: 0.42, h: 3.4, d: 0.42, color: '#1E1E24' },
-      { x: -4.0, y: 1.7, z: 4.4, w: 0.42, h: 3.4, d: 0.42, color: '#1E1E24' },
-      { x: -4.25, y: 3.68, z: 0, w: 0.34, h: 0.28, d: 10.0, color: '#E10600' },
-      // Garage bay doors (dark bays)
-      { x: -1.52, y: 1.6, z: -2.2, w: 0.25, h: 2.9, d: 3.3, color: '#111827' },
-      { x: -1.52, y: 1.6, z: 2.2, w: 0.25, h: 2.9, d: 3.3, color: '#111827' },
-      // Pit wall timing screens inside bay
-      { x: -0.7, y: 1.75, z: -2.2, w: 0.3, h: 1.15, d: 2.2, color: '#0F172A' },
-      { x: -0.7, y: 1.75, z: 2.2, w: 0.3, h: 1.15, d: 2.2, color: '#0F172A' },
-      // Three Pirelli tire stacks (Soft Red / Medium Yellow / Hard White)
-      { x: -3.2, y: 0.32, z: -3.4, w: 0.9, h: 0.32, d: 0.9, color: '#16161B' },
-      { x: -3.2, y: 0.66, z: -3.4, w: 0.9, h: 0.32, d: 0.9, color: '#E10600' },
-      { x: -3.2, y: 1.0, z: -3.4, w: 0.9, h: 0.32, d: 0.9, color: '#16161B' },
-      { x: -3.2, y: 0.32, z: 3.4, w: 0.9, h: 0.32, d: 0.9, color: '#16161B' },
-      { x: -3.2, y: 0.66, z: 3.4, w: 0.9, h: 0.32, d: 0.9, color: '#FACC15' },
-      { x: -3.2, y: 1.0, z: 3.4, w: 0.9, h: 0.32, d: 0.9, color: '#F8FAFC' },
+    const parts: ColoredGeometryPart[] = [
+      // Concrete pit apron & skirt
+      { geo: buildBeveledBoxGeo(10.0, 0.16, 11.4, 0.04, 1), color: '#475569', y: 0.08 },
+      // Entrance step apron facing -X toward [-4, 24] bay
+      { geo: buildBeveledBoxGeo(1.6, 0.18, 7.6, 0.04, 1), color: '#94A3B8', x: -4.2, y: 0.12 },
+      // Beveled Scuderia red & carbon pit building
+      { geo: buildBeveledBoxGeo(6.0, 4.3, 9.8, 0.12, 2), color: '#DC0000', x: 1.5, y: 2.25 },
+      { geo: buildBeveledBoxGeo(6.8, 0.5, 10.6, 0.1, 2), color: '#F8FAFC', x: 1.5, y: 4.6 },
+      { geo: buildBeveledBoxGeo(6.0, 0.42, 9.8, 0.08, 2), color: '#1E1E24', x: 1.5, y: 5.05 },
+      // Rooftop AC pods
+      { geo: buildBeveledBoxGeo(1.8, 0.55, 1.6, 0.08, 1), color: '#94A3B8', x: 2.2, y: 5.5, z: -2.6 },
+      { geo: buildBeveledBoxGeo(1.8, 0.55, 1.6, 0.08, 1), color: '#64748B', x: 2.2, y: 5.5, z: 2.6 },
+      // Sleek cantilevered pit canopy over -X bay + cylindrical support columns
+      { geo: buildBeveledBoxGeo(3.8, 0.38, 10.0, 0.08, 2), color: '#F8FAFC', x: -2.5, y: 3.45 },
+      { geo: new THREE.CylinderGeometry(0.22, 0.24, 3.4, 10), color: '#1E1E24', x: -4.0, y: 1.7, z: -4.4 },
+      { geo: new THREE.CylinderGeometry(0.22, 0.24, 3.4, 10), color: '#1E1E24', x: -4.0, y: 1.7, z: 4.4 },
+      { geo: buildBeveledBoxGeo(0.34, 0.28, 10.0, 0.06, 1), color: '#E10600', x: -4.25, y: 3.68 },
+      // Garage bays
+      { geo: buildBeveledBoxGeo(0.25, 2.9, 3.3, 0.03, 1), color: '#111827', x: -1.52, y: 1.6, z: -2.2 },
+      { geo: buildBeveledBoxGeo(0.25, 2.9, 3.3, 0.03, 1), color: '#111827', x: -1.52, y: 1.6, z: 2.2 },
+      { geo: buildBeveledBoxGeo(0.3, 1.15, 2.2, 0.04, 1), color: '#0F172A', x: -0.7, y: 1.75, z: -2.2 },
+      { geo: buildBeveledBoxGeo(0.3, 1.15, 2.2, 0.04, 1), color: '#0F172A', x: -0.7, y: 1.75, z: 2.2 },
+      // True round cylindrical Pirelli tire stacks (Soft Red / Medium Yellow / Hard White)
+      { geo: new THREE.CylinderGeometry(0.46, 0.46, 0.32, 14), color: '#16161B', x: -3.2, y: 0.32, z: -3.4 },
+      { geo: new THREE.CylinderGeometry(0.46, 0.46, 0.32, 14), color: '#E10600', x: -3.2, y: 0.66, z: -3.4 },
+      { geo: new THREE.CylinderGeometry(0.46, 0.46, 0.32, 14), color: '#16161B', x: -3.2, y: 1.0, z: -3.4 },
+      { geo: new THREE.CylinderGeometry(0.46, 0.46, 0.32, 14), color: '#16161B', x: -3.2, y: 0.32, z: 3.4 },
+      { geo: new THREE.CylinderGeometry(0.46, 0.46, 0.32, 14), color: '#FACC15', x: -3.2, y: 0.66, z: 3.4 },
+      { geo: new THREE.CylinderGeometry(0.46, 0.46, 0.32, 14), color: '#F8FAFC', x: -3.2, y: 1.0, z: 3.4 },
     ];
 
-    const rBoxes: VoxelBox[] = [
-      { x: 0, y: 0.65, z: 0, w: 0.26, h: 1.3, d: 0.26, color: '#94A3B8' },
-      { x: 0, y: 1.45, z: 0, w: 1.5, h: 0.85, d: 0.22, color: '#F8FAFC' },
-      { x: 0, y: 1.45, z: 0.2, w: 0.55, h: 0.34, d: 0.36, color: '#E10600' },
+    const rParts: ColoredGeometryPart[] = [
+      { geo: new THREE.CylinderGeometry(0.12, 0.14, 1.3, 8), color: '#94A3B8', y: 0.65 },
+      { geo: new THREE.ConeGeometry(0.75, 0.55, 12), color: '#F8FAFC', y: 1.45, z: 0.05, rx: Math.PI / 2 },
+      { geo: new THREE.IcosahedronGeometry(0.22, 1), color: '#E10600', y: 1.45, z: 0.25 },
     ];
 
     return {
-      garageGeo: buildVoxelGeometry(boxes),
-      radarGeo: buildVoxelGeometry(rBoxes),
+      garageGeo: mergeColoredGeometries(parts),
+      radarGeo: mergeColoredGeometries(rParts),
     };
   }, []);
 
@@ -85,9 +89,9 @@ export function F1StrategyGarage() {
 
   return (
     <group>
-      {/* F1 Garage anchored at [21.5, 0, 16] beside [12, 20] Pull-Off Bay */}
+      {/* F1 Pit Strategy Garage anchored at [6, 0, 20] beside [-4, 24] bay */}
       <group
-        position={[21.5, 0, 16]}
+        position={[6, 0, 20]}
         onClick={(e) => {
           e.stopPropagation();
           soundEngine.playUiChime();
@@ -100,29 +104,23 @@ export function F1StrategyGarage() {
           document.body.style.cursor = 'auto';
         }}
       >
-        <RigidBody
-          type="fixed"
-          colliders={false}
-          userData={STATIC_OBSTACLE_USER_DATA}
-        >
+        <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[3.3, 2.6, 5.1]} position={[1.4, 2.6, 0]} />
           <CuboidCollider args={[0.35, 1.8, 0.35]} position={[-4.0, 1.8, -4.4]} />
           <CuboidCollider args={[0.35, 1.8, 0.35]} position={[-4.0, 1.8, 4.4]} />
         </RigidBody>
 
-        {/* Contact shadow skirt */}
         <mesh position={[1.4, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[10.8, 12.2]} />
           <meshBasicMaterial color="#0F172A" transparent opacity={0.28} depthWrite={false} />
         </mesh>
 
-        <mesh geometry={garageGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+        <mesh geometry={garageGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
 
         <group ref={radarRef} position={[1.5, 5.25, 0]}>
-          <mesh geometry={radarGeo} material={MATTE_VOXEL_MATERIAL} castShadow />
+          <mesh geometry={radarGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow />
         </group>
 
-        {/* Pit Wall Telemetry Screens */}
         <mesh position={[-0.88, 1.76, -2.2]} rotation={[0, -Math.PI / 2, 0]}>
           <planeGeometry args={[1.9, 0.9]} />
           <meshStandardMaterial
@@ -140,7 +138,6 @@ export function F1StrategyGarage() {
           />
         </mesh>
 
-        {/* Upper Scuderia glowing sign strip */}
         <mesh position={[-1.53, 4.6, 0]}>
           <boxGeometry args={[0.08, 0.25, 8.6]} />
           <meshStandardMaterial
@@ -155,20 +152,12 @@ export function F1StrategyGarage() {
         )}
       </group>
 
-      {/* Animated Pit-Swap Ground Chevrons guiding into [-9.5, 6] */}
+      {/* Animated Pit-Swap Ground Chevrons guiding into [-24, 24] */}
       <group ref={chevronsRef} position={[PIT_SWAP_COORDS[0], 0.036, PIT_SWAP_COORDS[1]]}>
         {[-3.2, 0, 3.2].map((zOff, idx) => (
-          <mesh
-            key={idx}
-            position={[3.8, 0, zOff]}
-            rotation={[-Math.PI / 2, 0, 0]}
-          >
+          <mesh key={idx} position={[3.8, 0, zOff]} rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[0.9, 0.45]} />
-            <meshStandardMaterial
-              color="#FACC15"
-              emissive="#FACC15"
-              emissiveIntensity={0.8}
-            />
+            <meshStandardMaterial color="#FACC15" emissive="#FACC15" emissiveIntensity={0.8} />
           </mesh>
         ))}
       </group>

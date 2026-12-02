@@ -1,9 +1,14 @@
 import { create } from 'zustand';
+import {
+  ACHIEVEMENTS,
+  TIMELINE_MILESTONES,
+  type AchievementId,
+} from '../data/journeyData';
 
 export type ViewMode = '3d' | '2d';
 export type VehicleType = 'ducati' | 'f1';
 export type LiveryMode = 'rosso' | 'lotus';
-export type TimeOfDay = 'day' | 'sunset' | 'night';
+export type TimeOfDay = 'dawn' | 'afternoon' | 'sunset' | 'night';
 export type CameraMode = 'diorama' | 'chase' | 'orbit';
 export type GamePhase = 'preloader' | 'launching' | 'playing';
 
@@ -12,6 +17,14 @@ export interface SplitToast {
   timeMs: number;
   status: 'purple' | 'green' | 'amber';
   id: number;
+}
+
+export interface AchievementToast {
+  id: AchievementId;
+  title: string;
+  description: string;
+  accentColor: string;
+  toastId: number;
 }
 
 interface WorldState {
@@ -24,13 +37,8 @@ interface WorldState {
   lotusUnlocked: boolean;
   cameraMode: CameraMode;
   timeOfDay: TimeOfDay;
-  speedKmh: number;
+
   bestSpeedKmh: number;
-  rpm: number;
-  gear: number;
-  isBoosting: boolean;
-  isBoostPadActive: boolean;
-  inWater: boolean;
   activeZone: string;
   activePadId: string | null;
   padProgress: number;
@@ -40,15 +48,19 @@ interface WorldState {
   mapSnapshotUrl: string | null;
   gpRadioMessage: string | null;
   gpRadioId: number;
+
   volleyballScore: number;
   collectedTrophies: number[];
-  activeTimelineIndex: number | null;
-  activeTimelineNonce: number;
+  unlockedAchievements: AchievementId[];
+  achievementToast: AchievementToast | null;
+  visitedTimeModes: TimeOfDay[];
 
-  // Live F1 Lap Timer & Sector Splits
+  activeTimelineIndex: number | null;
+  visitedTimelineIndices: number[];
+
+  // Discrete lap/sector transitions only (60Hz elapsed time lives in liveTelemetry!)
   lapActive: boolean;
   lapStartMs: number | null;
-  lapElapsedMs: number;
   currentSector: 0 | 1 | 2 | 3;
   sectorTimesMs: [number | null, number | null, number | null];
   bestSectorTimesMs: [number | null, number | null, number | null];
@@ -64,8 +76,6 @@ interface WorldState {
   sfxEnabled: boolean;
   hasDriven: boolean;
   discoveredIds: string[];
-  vehicleMapPos: [number, number];
-  vehicleMapYaw: number;
 
   setLoadProgress: (p: number) => void;
   markWorldReady: () => void;
@@ -83,18 +93,6 @@ interface WorldState {
   toggleMapOpen: () => void;
   setMapOpen: (open: boolean) => void;
   setMapSnapshotUrl: (url: string | null) => void;
-  setTelemetry: (payload: {
-    speedKmh: number;
-    rpm: number;
-    gear: number;
-    isBoosting: boolean;
-    isBoostPadActive: boolean;
-    inWater: boolean;
-    x: number;
-    z: number;
-    yaw: number;
-    nowMs: number;
-  }) => void;
   recordSpeedTrap: (speedKmh: number) => void;
   setActiveZone: (zone: string) => void;
   setPadState: (padId: string | null, progress: number) => void;
@@ -105,6 +103,8 @@ interface WorldState {
   clearGpRadio: () => void;
   incrementVolleyballScore: () => void;
   collectTrophy: (idx: number) => void;
+  unlockAchievement: (id: AchievementId) => boolean;
+  clearAchievementToast: () => void;
   setActiveTimelineNode: (idx: number | null) => void;
   startOrCrossFinishLine: (nowMs: number) => boolean;
   recordSectorCrossing: (sector: 1 | 2 | 3, nowMs: number) => void;
@@ -119,6 +119,9 @@ interface WorldState {
   markDriven: () => void;
 }
 
+const TIME_ORDER: TimeOfDay[] = ['dawn', 'afternoon', 'sunset', 'night'];
+const CAMERA_ORDER: CameraMode[] = ['diorama', 'chase', 'orbit'];
+
 export const useWorldStore = create<WorldState>((set, get) => ({
   gamePhase: 'preloader',
   worldReady: false,
@@ -128,15 +131,10 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   liveryMode: 'rosso',
   lotusUnlocked: false,
   cameraMode: 'diorama',
-  timeOfDay: 'day',
-  speedKmh: 0,
+  timeOfDay: 'afternoon',
+
   bestSpeedKmh: 0,
-  rpm: 1900,
-  gear: 1,
-  isBoosting: false,
-  isBoostPadActive: false,
-  inWater: false,
-  activeZone: 'Pulivendula Grid · AP 04',
+  activeZone: 'Pulivendula South · AP 04',
   activePadId: null,
   padProgress: 0,
   pitSwapProgress: 0,
@@ -145,14 +143,18 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   mapSnapshotUrl: null,
   gpRadioMessage: null,
   gpRadioId: 0,
+
   volleyballScore: 0,
   collectedTrophies: [],
+  unlockedAchievements: [],
+  achievementToast: null,
+  visitedTimeModes: ['afternoon'],
+
   activeTimelineIndex: null,
-  activeTimelineNonce: 0,
+  visitedTimelineIndices: [],
 
   lapActive: false,
   lapStartMs: null,
-  lapElapsedMs: 0,
   currentSector: 0,
   sectorTimesMs: [null, null, null],
   bestSectorTimesMs: [null, null, null],
@@ -168,19 +170,14 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   sfxEnabled: true,
   hasDriven: false,
   discoveredIds: [],
-  vehicleMapPos: [2, 70],
-  vehicleMapYaw: 0,
 
   setLoadProgress: (loadProgress) => set({ loadProgress }),
-  markWorldReady: () =>
-    set({
-      worldReady: true,
-      loadProgress: 100,
-    }),
+  markWorldReady: () => set({ worldReady: true, loadProgress: 100 }),
   triggerLaunchSequence: () =>
     set((s) => ({
       gamePhase: 'launching',
-      gpRadioMessage: 'GP: LIGHTS OUT AND AWAY WE GO! Smash through VIJAY and hit the F1 Overpass!',
+      gpRadioMessage:
+        'GP: LIGHTS OUT! Smash through VIJAY, go LEFT for the F1 Circuit or RIGHT onto the Journey Timeline!',
       gpRadioId: s.gpRadioId + 1,
     })),
   completeLaunchSequence: () =>
@@ -194,142 +191,88 @@ export const useWorldStore = create<WorldState>((set, get) => ({
 
   setViewMode: (viewMode) => set({ viewMode, isMapOpen: false }),
   setVehicleType: (vehicleType) => set({ vehicleType }),
-  toggleVehicleType: () =>
+
+  toggleVehicleType: () => {
     set((s) => ({
       vehicleType: s.vehicleType === 'ducati' ? 'f1' : 'ducati',
       swapBurstNonce: s.swapBurstNonce + 1,
-    })),
+    }));
+    get().unlockAchievement('tifosi-swap');
+  },
+
   toggleLiveryMode: () =>
-    set((s) => {
-      if (!s.lotusUnlocked) return s;
-      const next = s.liveryMode === 'rosso' ? 'lotus' : 'rosso';
-      return {
-        liveryMode: next,
-        swapBurstNonce: s.swapBurstNonce + 1,
-        gpRadioMessage:
-          next === 'lotus'
-            ? 'GP: Lotus Black & Gold Championship Livery equipped!'
-            : 'GP: Switched back to Scuderia Rosso Corsa livery.',
-        gpRadioId: s.gpRadioId + 1,
-      };
-    }),
+    set((s) => ({
+      liveryMode:
+        s.lotusUnlocked && s.liveryMode === 'rosso' ? 'lotus' : 'rosso',
+      swapBurstNonce: s.swapBurstNonce + 1,
+    })),
+
   cycleCameraMode: () =>
     set((s) => {
-      const next: CameraMode =
-        s.cameraMode === 'diorama'
-          ? 'chase'
-          : s.cameraMode === 'chase'
-            ? 'orbit'
-            : 'diorama';
-      const label =
-        next === 'diorama'
-          ? 'Diorama Isometric'
-          : next === 'chase'
-            ? 'F1 Chase Cam'
-            : '360° Orbit Photo Cam (Drag mouse)';
-      return {
-        cameraMode: next,
-        gpRadioMessage: `CAM: ${label}`,
-        gpRadioId: s.gpRadioId + 1,
-      };
+      const next = CAMERA_ORDER[(CAMERA_ORDER.indexOf(s.cameraMode) + 1) % CAMERA_ORDER.length];
+      return { cameraMode: next };
     }),
   setCameraMode: (cameraMode) => set({ cameraMode }),
-  cycleTimeOfDay: () =>
-    set((s) => ({
-      timeOfDay:
-        s.timeOfDay === 'day'
-          ? 'sunset'
-          : s.timeOfDay === 'sunset'
-            ? 'night'
-            : 'day',
-    })),
-  setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
+
+  cycleTimeOfDay: () => {
+    const next = TIME_ORDER[(TIME_ORDER.indexOf(get().timeOfDay) + 1) % TIME_ORDER.length];
+    get().setTimeOfDay(next);
+  },
+
+  setTimeOfDay: (timeOfDay) => {
+    const s = get();
+    const visited = s.visitedTimeModes.includes(timeOfDay)
+      ? s.visitedTimeModes
+      : [...s.visitedTimeModes, timeOfDay];
+    set({ timeOfDay, visitedTimeModes: visited });
+    if (visited.includes('dawn') && visited.includes('night')) {
+      get().unlockAchievement('storm-chaser');
+    }
+  },
+
   toggleMapOpen: () => set((s) => ({ isMapOpen: !s.isMapOpen })),
   setMapOpen: (isMapOpen) => set({ isMapOpen }),
   setMapSnapshotUrl: (mapSnapshotUrl) => set({ mapSnapshotUrl }),
-
-  setTelemetry: ({
-    speedKmh,
-    rpm,
-    gear,
-    isBoosting,
-    isBoostPadActive,
-    inWater,
-    x,
-    z,
-    yaw,
-    nowMs,
-  }) => {
-    const state = get();
-    const rounded = Math.round(speedKmh);
-    const roundedRpm = Math.round(rpm / 50) * 50;
-    const elapsed =
-      state.lapActive && state.lapStartMs !== null ? nowMs - state.lapStartMs : state.lapElapsedMs;
-
-    const dx = Math.abs(x - state.vehicleMapPos[0]);
-    const dz = Math.abs(z - state.vehicleMapPos[1]);
-    const dyaw = Math.abs(yaw - state.vehicleMapYaw);
-    if (
-      rounded !== state.speedKmh ||
-      roundedRpm !== state.rpm ||
-      gear !== state.gear ||
-      isBoosting !== state.isBoosting ||
-      isBoostPadActive !== state.isBoostPadActive ||
-      inWater !== state.inWater ||
-      state.lapActive ||
-      dx > 0.25 ||
-      dz > 0.25 ||
-      dyaw > 0.05
-    ) {
-      set({
-        speedKmh: rounded,
-        rpm: roundedRpm,
-        gear,
-        isBoosting,
-        isBoostPadActive,
-        inWater,
-        lapElapsedMs: elapsed,
-        vehicleMapPos: [x, z],
-        vehicleMapYaw: yaw,
-      });
-    }
-  },
 
   recordSpeedTrap: (speedKmh) => {
     const rounded = Math.round(speedKmh);
     const prev = get().bestSpeedKmh;
     if (rounded > prev) {
-      set({
+      set((s) => ({
         bestSpeedKmh: rounded,
         gpRadioMessage: `GP: Purple Speed Trap! New Top Speed: ${rounded} KM/H!`,
-        gpRadioId: get().gpRadioId + 1,
-      });
+        gpRadioId: s.gpRadioId + 1,
+      }));
     } else {
-      set({
+      set((s) => ({
         gpRadioMessage: `GP: Speed Trap clocked ${rounded} KM/H (Best: ${prev} KM/H).`,
-        gpRadioId: get().gpRadioId + 1,
-      });
+        gpRadioId: s.gpRadioId + 1,
+      }));
+    }
+    if (rounded >= 175) {
+      get().unlockAchievement('speed-demon');
     }
   },
 
   setActiveZone: (activeZone) => {
-    if (get().activeZone !== activeZone) {
-      set({ activeZone });
-    }
+    if (get().activeZone !== activeZone) set({ activeZone });
   },
 
   setPadState: (activePadId, padProgress) => {
     const s = get();
     if (
       s.activePadId !== activePadId ||
-      Math.abs(s.padProgress - padProgress) > 0.03
+      Math.abs(s.padProgress - padProgress) > 0.04
     ) {
       set({ activePadId, padProgress });
     }
   },
 
   setPitSwapProgress: (pitSwapProgress) => {
-    if (Math.abs(get().pitSwapProgress - pitSwapProgress) > 0.03 || pitSwapProgress === 0) {
+    if (
+      Math.abs(get().pitSwapProgress - pitSwapProgress) > 0.04 ||
+      pitSwapProgress === 0
+    ) {
       set({ pitSwapProgress });
     }
   },
@@ -353,39 +296,75 @@ export const useWorldStore = create<WorldState>((set, get) => ({
 
   clearGpRadio: () => set({ gpRadioMessage: null }),
 
-  incrementVolleyballScore: () =>
+  incrementVolleyballScore: () => {
     set((s) => ({
       volleyballScore: s.volleyballScore + 1,
       gpRadioMessage: `GP: NIIT Volleyball Point! Score: ${s.volleyballScore + 1}`,
       gpRadioId: s.gpRadioId + 1,
-    })),
+    }));
+    get().unlockAchievement('campus-ace');
+  },
 
-  collectTrophy: (idx) =>
-    set((s) => {
-      if (s.collectedTrophies.includes(idx)) return s;
-      const next = [...s.collectedTrophies, idx];
-      const allFound = next.length >= 8;
-      return {
-        collectedTrophies: next,
-        lotusUnlocked: allFound || s.lotusUnlocked,
-        liveryMode: allFound ? 'lotus' : s.liveryMode,
-        swapBurstNonce: allFound ? s.swapBurstNonce + 1 : s.swapBurstNonce,
-        gpRadioMessage: allFound
-          ? 'GP: CHAMPIONSHIP 8/8 TROPHIES! LOTUS BLACK & GOLD LIVERY UNLOCKED!'
-          : `GP: Trophy ${next.length}/8 collected! Find all 8 to unlock Lotus Black & Gold!`,
-        gpRadioId: s.gpRadioId + 1,
-      };
-    }),
+  collectTrophy: (idx) => {
+    const s = get();
+    if (s.collectedTrophies.includes(idx)) return;
+    const next = [...s.collectedTrophies, idx];
+    const allFound = next.length >= 8;
+    set({
+      collectedTrophies: next,
+      lotusUnlocked: allFound || s.lotusUnlocked,
+      liveryMode: allFound ? 'lotus' : s.liveryMode,
+      swapBurstNonce: allFound ? s.swapBurstNonce + 1 : s.swapBurstNonce,
+      gpRadioMessage: allFound
+        ? 'GP: 8/8 TROPHIES COLLECTED! LOTUS BLACK & GOLD LIVERY UNLOCKED!'
+        : `GP: Golden Trophy ${next.length}/8 collected!`,
+      gpRadioId: s.gpRadioId + 1,
+    });
+    if (allFound) {
+      get().unlockAchievement('grand-champion');
+    }
+  },
 
-  setActiveTimelineNode: (idx) =>
-    set((s) => ({
+  unlockAchievement: (id) => {
+    const s = get();
+    if (s.unlockedAchievements.includes(id)) return false;
+    const def = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!def) return false;
+    set({
+      unlockedAchievements: [...s.unlockedAchievements, id],
+      achievementToast: {
+        id: def.id,
+        title: def.title,
+        description: def.description,
+        accentColor: def.accentColor,
+        toastId: (s.achievementToast?.toastId ?? 0) + 1,
+      },
+    });
+    return true;
+  },
+
+  clearAchievementToast: () => set({ achievementToast: null }),
+
+  setActiveTimelineNode: (idx) => {
+    const s = get();
+    if (idx === null) {
+      if (s.activeTimelineIndex !== null) set({ activeTimelineIndex: null });
+      return;
+    }
+    const nextVisited = s.visitedTimelineIndices.includes(idx)
+      ? s.visitedTimelineIndices
+      : [...s.visitedTimelineIndices, idx];
+    set({
       activeTimelineIndex: idx,
-      activeTimelineNonce: idx !== null ? s.activeTimelineNonce + 1 : s.activeTimelineNonce,
-    })),
+      visitedTimelineIndices: nextVisited,
+    });
+    if (nextVisited.length >= TIMELINE_MILESTONES.length) {
+      get().unlockAchievement('time-traveler');
+    }
+  },
 
   startOrCrossFinishLine: (nowMs) => {
     const s = get();
-    // Complete lap only if all 3 sectors were passed and lap took >= 6 seconds
     if (
       s.lapActive &&
       s.lapStartMs !== null &&
@@ -397,7 +376,6 @@ export const useWorldStore = create<WorldState>((set, get) => ({
       const secs = (lapTime / 1000).toFixed(2);
       set({
         lapStartMs: nowMs,
-        lapElapsedMs: 0,
         currentSector: 0,
         lastLapMs: lapTime,
         bestLapMs: isNewBest ? lapTime : s.bestLapMs,
@@ -407,6 +385,7 @@ export const useWorldStore = create<WorldState>((set, get) => ({
           : `GP: Checkered lap completed in ${secs}s! Push for P1!`,
         gpRadioId: s.gpRadioId + 1,
       });
+      get().unlockAchievement('purple-lap');
       return isNewBest;
     }
 
@@ -414,10 +393,10 @@ export const useWorldStore = create<WorldState>((set, get) => ({
       set({
         lapActive: true,
         lapStartMs: nowMs,
-        lapElapsedMs: 0,
         currentSector: 0,
         sectorTimesMs: [null, null, null],
-        gpRadioMessage: 'GP: Flying lap started! Hit Sector 1, 2 & 3 gates on the West F1 Circuit!',
+        gpRadioMessage:
+          'GP: Timed F1 lap started! Cross Overpass + Sectors S1, S2 & S3!',
         gpRadioId: s.gpRadioId + 1,
       });
     }
@@ -427,7 +406,6 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   recordSectorCrossing: (sector, nowMs) =>
     set((s) => {
       if (!s.lapActive || s.lapStartMs === null) return s;
-      // Enforce forward order: Sector 1 (after 0), Sector 2 (after 1), Sector 3 (after 2)
       if (sector !== s.currentSector + 1) return s;
 
       const splitTotal = nowMs - s.lapStartMs;
@@ -435,15 +413,19 @@ export const useWorldStore = create<WorldState>((set, get) => ({
         sector === 1
           ? 0
           : sector === 2
-            ? s.sectorTimesMs[0] ?? 0
+            ? (s.sectorTimesMs[0] ?? 0)
             : (s.sectorTimesMs[0] ?? 0) + (s.sectorTimesMs[1] ?? 0);
       const secDelta = Math.max(400, splitTotal - prevSum);
 
-      const nextSectorTimes: [number | null, number | null, number | null] = [...s.sectorTimesMs];
+      const nextSectorTimes: [number | null, number | null, number | null] = [
+        ...s.sectorTimesMs,
+      ];
       nextSectorTimes[sector - 1] = secDelta;
 
       const prevBest = s.bestSectorTimesMs[sector - 1];
-      const nextBest: [number | null, number | null, number | null] = [...s.bestSectorTimesMs];
+      const nextBest: [number | null, number | null, number | null] = [
+        ...s.bestSectorTimesMs,
+      ];
       let status: 'purple' | 'green' | 'amber' = 'green';
       if (prevBest === null || secDelta < prevBest) {
         nextBest[sector - 1] = secDelta;
@@ -471,7 +453,6 @@ export const useWorldStore = create<WorldState>((set, get) => ({
     }),
 
   clearSplitToast: () => set({ lastSplitToast: null }),
-
   requestTeleport: (teleportTarget) => set({ teleportTarget, isMapOpen: false }),
   clearTeleport: () => set({ teleportTarget: null }),
   triggerReset: () =>
@@ -480,7 +461,6 @@ export const useWorldStore = create<WorldState>((set, get) => ({
       isMapOpen: false,
       lapActive: false,
       lapStartMs: null,
-      lapElapsedMs: 0,
       currentSector: 0,
     })),
   triggerSwapBurst: () => set((s) => ({ swapBurstNonce: s.swapBurstNonce + 1 })),

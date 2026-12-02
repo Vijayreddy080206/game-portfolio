@@ -1,17 +1,18 @@
+import { useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 import {
   BOWLING_CENTER,
   DOMINO_CENTER,
+  DRIFT_SKIDPAD_CENTER,
   LANDMARKS,
   NEURAL_MATRIX_CENTER,
   PIT_SWAP_COORDS,
 } from '../data/journeyData';
 import { F1_OVERPASS, MAP_EXTENT } from '../world/islandLayout';
 import { useWorldStore } from '../store/useWorldStore';
+import { liveTelemetry } from '../store/liveTelemetry';
 
 interface TacticalMapViewProps {
-  vehiclePos: [number, number];
-  vehicleYaw: number;
   discoveredIds: string[];
   showLabels?: boolean;
   filterIds?: Set<string> | null;
@@ -31,8 +32,6 @@ function toPctY(z: number): number {
 }
 
 export function TacticalMapView({
-  vehiclePos,
-  vehicleYaw,
   discoveredIds,
   showLabels = false,
   filterIds = null,
@@ -43,17 +42,42 @@ export function TacticalMapView({
   onBackgroundClick,
 }: TacticalMapViewProps) {
   const mapSnapshotUrl = useWorldStore((s) => s.mapSnapshotUrl);
-  const yawDeg = (-vehicleYaw * 180) / Math.PI;
+  const markerRef = useRef<HTMLDivElement>(null);
+  const chevronSvgRef = useRef<SVGSVGElement>(null);
 
   const playgroundX = BOWLING_CENTER[0];
   const playgroundZ = (BOWLING_CENTER[1] + DOMINO_CENTER[1]) * 0.5;
+
+  // Throttled 18Hz DOM-mutated player tracker (zero React state re-renders!)
+  useEffect(() => {
+    let raf = 0;
+    let lastDraw = 0;
+
+    const syncMarker = (now: number) => {
+      if (now - lastDraw >= 55) {
+        lastDraw = now;
+        if (markerRef.current) {
+          markerRef.current.style.left = `${toPctX(liveTelemetry.x)}%`;
+          markerRef.current.style.top = `${toPctY(liveTelemetry.z)}%`;
+        }
+        if (chevronSvgRef.current) {
+          const yawDeg = (-liveTelemetry.yaw * 180) / Math.PI;
+          chevronSvgRef.current.style.transform = `rotate(${yawDeg}deg)`;
+        }
+      }
+      raf = window.requestAnimationFrame(syncMarker);
+    };
+
+    raf = window.requestAnimationFrame(syncMarker);
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
 
   return (
     <div
       onClick={() => onBackgroundClick?.()}
       className="relative w-full h-full bg-[#165A8A] overflow-hidden select-none"
     >
-      {/* Real 1024x1024 Top-Down 3D Orthographic World Capture */}
+      {/* Real 1536x1536 Top-Down 3D Orthographic World Capture */}
       {mapSnapshotUrl ? (
         <img
           src={mapSnapshotUrl}
@@ -69,7 +93,6 @@ export function TacticalMapView({
         </div>
       )}
 
-      {/* Subtle Vignette Edge Ring */}
       <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_24px_rgba(8,15,28,0.45)]" />
 
       {/* Pit-Box Swap Diamond Pin */}
@@ -110,7 +133,7 @@ export function TacticalMapView({
           e.stopPropagation();
           onSelectSpecial(
             [BOWLING_CENTER[0] - 8, BOWLING_CENTER[1]],
-            'GP: Warped to NH-44 Bowling & Dominoes Plaza!',
+            'GP: Warped to SE Sanctuary Bowling & Dominoes Plaza!',
           );
         }}
         style={{
@@ -131,7 +154,7 @@ export function TacticalMapView({
         )}
       </button>
 
-      {/* 10 Sleek White Diamond Waypoint Markers (◇) */}
+      {/* 10 Diamond Waypoint Markers (◇) */}
       {LANDMARKS.map((lm) => {
         const isVisited = discoveredIds.includes(lm.id);
         const isDimmed = filterIds !== null && !filterIds.has(lm.id);
@@ -156,7 +179,6 @@ export function TacticalMapView({
             }}
             className="absolute -translate-x-1/2 -translate-y-1/2 z-20 group cursor-pointer focus:outline-none transition-opacity"
           >
-            {/* Outer category glow halo */}
             <span
               style={{
                 borderColor: lm.accentColor,
@@ -167,7 +189,6 @@ export function TacticalMapView({
               } transition-transform pointer-events-none`}
             />
 
-            {/* Crisp White Diamond Waypoint Core */}
             <span
               className={`relative flex items-center justify-center ${
                 showLabels ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5'
@@ -192,19 +213,19 @@ export function TacticalMapView({
         );
       })}
 
-      {/* F1 Overpass & Neural Matrix Markers on Full Expanded Map */}
+      {/* Expanded Map Circuit & Tech Island Pins */}
       {showLabels && (
         <>
           <button
             type="button"
             aria-label="Teleport to F1 Overpass Flyover"
             title="Grand F1 Overpass Flyover"
-            onMouseEnter={() => onHoverLabel?.('Grand F1 Overpass Flyover')}
+            onMouseEnter={() => onHoverLabel?.('Grand F1 Figure-8 Overpass')}
             onMouseLeave={() => onHoverLabel?.(null)}
             onClick={(e) => {
               e.stopPropagation();
               onSelectSpecial(
-                [-5, F1_OVERPASS.z],
+                [-14, F1_OVERPASS.z],
                 'GP: Warped to the F1 Overpass Flyover east entry — floor it!',
               );
             }}
@@ -219,6 +240,32 @@ export function TacticalMapView({
               F1 OVERPASS
             </span>
           </button>
+
+          <button
+            type="button"
+            aria-label="Teleport to Drift Skidpad"
+            title="F1 Drift Skidpad"
+            onMouseEnter={() => onHoverLabel?.('F1 Drift Skidpad')}
+            onMouseLeave={() => onHoverLabel?.(null)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectSpecial(
+                [DRIFT_SKIDPAD_CENTER[0], DRIFT_SKIDPAD_CENTER[1]],
+                'GP: Warped to the F1 Drift Skidpad — hit SPACE & pull doughnuts!',
+              );
+            }}
+            style={{
+              left: `${toPctX(DRIFT_SKIDPAD_CENTER[0])}%`,
+              top: `${toPctY(DRIFT_SKIDPAD_CENTER[1])}%`,
+            }}
+            className="absolute -translate-x-1/2 -translate-y-1/2 z-10 group cursor-pointer focus:outline-none"
+          >
+            <span className="block w-3.5 h-3.5 rotate-45 bg-orange-400 border-2 border-slate-950 shadow-[0_0_8px_#FB923C] transition-transform group-hover:scale-125" />
+            <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-1.5 py-0.5 rounded bg-slate-950/90 border border-orange-400/50 text-[9px] font-mono-tech font-bold text-orange-100 whitespace-nowrap shadow">
+              SKIDPAD
+            </span>
+          </button>
+
           <button
             type="button"
             aria-label="Teleport to Neural Pulse Matrix"
@@ -229,7 +276,7 @@ export function TacticalMapView({
               e.stopPropagation();
               onSelectSpecial(
                 [NEURAL_MATRIX_CENTER[0], NEURAL_MATRIX_CENTER[1]],
-                'GP: Warped onto the 5x5 Neural Pulse Data-Science Matrix!',
+                'GP: Warped onto the 5x5 Neural Pulse Matrix on East Tech Island!',
               );
             }}
             style={{
@@ -243,21 +290,23 @@ export function TacticalMapView({
         </>
       )}
 
-      {/* Live Rotating Player Vehicle Marker + Radar Pulse */}
+      {/* Live Rotating DOM-Driven Player Vehicle Marker */}
       <div
+        ref={markerRef}
         style={{
-          left: `${toPctX(vehiclePos[0])}%`,
-          top: `${toPctY(vehiclePos[1])}%`,
+          left: `${toPctX(liveTelemetry.x)}%`,
+          top: `${toPctY(liveTelemetry.z)}%`,
         }}
         className="absolute -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none"
       >
         <span className="absolute -inset-2.5 rounded-full bg-red-500/30 animate-ping" />
         <span className="absolute -inset-1.5 rounded-full bg-red-500/25 border border-white/60" />
         <svg
+          ref={chevronSvgRef}
           width={showLabels ? 20 : 16}
           height={showLabels ? 20 : 16}
           viewBox="-10 -10 20 20"
-          style={{ transform: `rotate(${yawDeg}deg)` }}
+          style={{ transform: `rotate(${(-liveTelemetry.yaw * 180) / Math.PI}deg)` }}
           className="relative drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]"
         >
           <polygon

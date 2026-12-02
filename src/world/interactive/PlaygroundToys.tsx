@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { CuboidCollider, CylinderCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
-import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL, type VoxelBox } from '../../engine/voxelBuilder';
+import {
+  CuboidCollider,
+  CylinderCollider,
+  RigidBody,
+  type RapierRigidBody,
+} from '@react-three/rapier';
+import {
+  buildBeveledBoxGeo,
+  mergeColoredGeometries,
+  STYLIZED_LOWPOLY_MATERIAL,
+  type ColoredGeometryPart,
+} from '../../engine/voxelBuilder';
 import { BOWLING_CENTER, DOMINO_CENTER } from '../../data/journeyData';
 import { STUNT_RAMPS } from '../islandLayout';
 import { useWorldStore } from '../../store/useWorldStore';
@@ -10,9 +20,9 @@ import { soundEngine } from '../../engine/SoundEngine';
 import { liveVehiclePose, shockwaveState } from '../../engine/inputState';
 
 const HURDLE_POSITIONS: [number, number, number][] = [
-  [48, 0, 14],
-  [-18, 0, 48],
-  [-74, 0, -20],
+  [68, 0, -24],
+  [-76, 0, 54],
+  [30, 0, -48],
 ];
 
 const STATIC_USER_DATA = { isStaticObstacle: true };
@@ -42,7 +52,7 @@ function createBowlingSignTexture(knocked: number): THREE.CanvasTexture {
     ctx.fillStyle = '#FFFFFF';
     ctx.font = 'bold 30px "Space Grotesk", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('NH-44 VOXEL BOWLING', 256, 48);
+    ctx.fillText('NH-44 LOW-POLY BOWLING', 256, 48);
     ctx.fillStyle = knocked >= 8 ? '#FDE047' : '#FCA5A5';
     ctx.font = 'bold 40px "JetBrains Mono", monospace';
     ctx.fillText(
@@ -59,6 +69,7 @@ function createBowlingSignTexture(knocked: number): THREE.CanvasTexture {
 export function PlaygroundToys() {
   const resetNonce = useWorldStore((s) => s.resetNonce);
   const triggerGpRadio = useWorldStore((s) => s.triggerGpRadio);
+  const unlockAchievement = useWorldStore((s) => s.unlockAchievement);
 
   const pinRefs = useRef<Map<number, RapierRigidBody>>(new Map());
   const dominoRefs = useRef<Map<number, RapierRigidBody>>(new Map());
@@ -73,8 +84,8 @@ export function PlaygroundToys() {
   const resetPadCooldownRef = useRef(0);
   const dominoPadCooldownRef = useRef(0);
 
-  const [bx, bz] = BOWLING_CENTER; // [26, 26]
-  const [dx, dz] = DOMINO_CENTER; // [26, 39]
+  const [bx, bz] = BOWLING_CENTER; // [76, 62]
+  const [dx, dz] = DOMINO_CENTER; // [76, 74]
 
   // 10 classic triangle bowling pins
   const pinPositions = useMemo<[number, number, number][]>(() => {
@@ -95,7 +106,7 @@ export function PlaygroundToys() {
     return pins;
   }, [bx, bz]);
 
-  // 16 tall colorful voxel dominoes arranged along a sweeping S-curve
+  // 18 colorful beveled dominoes arranged along a sweeping S-curve
   const dominoDefs = useMemo(() => {
     const list: {
       idx: number;
@@ -103,14 +114,14 @@ export function PlaygroundToys() {
       rotY: number;
       color: string;
     }[] = [];
-    const count = 16;
+    const count = 18;
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
-      const px = dx - 7.5 + t * 15.0;
-      const pz = dz + Math.sin(t * Math.PI * 1.4) * 2.6;
+      const px = dx - 8.5 + t * 17.0;
+      const pz = dz + Math.sin(t * Math.PI * 1.5) * 2.8;
       const nextT = Math.min(1, (i + 1) / (count - 1));
-      const nx = dx - 7.5 + nextT * 15.0;
-      const nz = dz + Math.sin(nextT * Math.PI * 1.4) * 2.6;
+      const nx = dx - 8.5 + nextT * 17.0;
+      const nz = dz + Math.sin(nextT * Math.PI * 1.5) * 2.8;
       const angle = i < count - 1 ? Math.atan2(nx - px, nz - pz) : list[i - 1].rotY;
       list.push({
         idx: i,
@@ -134,71 +145,82 @@ export function PlaygroundToys() {
 
   const { rampGeo, alleyGeo, pinGeo, postGeo, plankGeo, turbineGeo, bladesGeo } =
     useMemo(() => {
-      const rBoxes: VoxelBox[] = [
-        { x: 0, y: 0.14, z: 1.8, w: 3.5, h: 0.28, d: 1.2, color: '#F59E0B' },
-        { x: 0, y: 0.28, z: 0.7, w: 3.5, h: 0.56, d: 1.2, color: '#EA580C' },
-        { x: 0, y: 0.43, z: -0.4, w: 3.5, h: 0.86, d: 1.2, color: '#DC2626' },
-        { x: 0, y: 0.56, z: -1.5, w: 3.5, h: 1.12, d: 1.2, color: '#E10600' },
-        { x: -1.89, y: 0.48, z: 0.2, w: 0.24, h: 0.3, d: 4.4, color: '#F8FAFC' },
-        { x: 1.89, y: 0.48, z: 0.2, w: 0.24, h: 0.3, d: 4.4, color: '#F8FAFC' },
-        { x: 0, y: 0.59, z: 0.7, w: 1.2, h: 0.05, d: 0.45, color: '#FEF08A' },
-        { x: 0, y: 1.15, z: -1.5, w: 1.4, h: 0.05, d: 0.45, color: '#FEF08A' },
+      // Smooth continuous wedge launch ramp profile via ExtrudeGeometry (zero stairsteps!)
+      const rampShape = new THREE.Shape();
+      rampShape.moveTo(-2.6, 0);
+      rampShape.lineTo(2.4, 0);
+      rampShape.lineTo(2.4, 1.25);
+      rampShape.quadraticCurveTo(0.2, 0.45, -2.6, 0.04);
+      rampShape.closePath();
+      const rawWedge = new THREE.ExtrudeGeometry(rampShape, {
+        depth: 3.6,
+        bevelEnabled: false,
+        curveSegments: 8,
+      });
+      rawWedge.center();
+      rawWedge.rotateY(Math.PI / 2); // +Z backward -> -Z forward launch!
+
+      const rParts: ColoredGeometryPart[] = [
+        { geo: rawWedge, color: '#EA580C', y: 0.62 },
+        { geo: buildBeveledBoxGeo(0.24, 0.36, 4.8, 0.05, 1), color: '#F8FAFC', x: -1.89, y: 0.48, z: 0.1 },
+        { geo: buildBeveledBoxGeo(0.24, 0.36, 4.8, 0.05, 1), color: '#F8FAFC', x: 1.89, y: 0.48, z: 0.1 },
+        { geo: buildBeveledBoxGeo(1.4, 0.06, 0.55, 0.02, 1), color: '#FEF08A', y: 1.26, z: -2.0 },
       ];
 
-      const aBoxes: VoxelBox[] = [
-        { x: 0, y: 0.02, z: 0, w: 14.2, h: 0.04, d: 5.0, color: '#D9A066' },
-        { x: -0.1, y: 0.045, z: -1.6, w: 13.6, h: 0.015, d: 0.16, color: '#B87D44' },
-        { x: -0.1, y: 0.045, z: 0, w: 13.6, h: 0.015, d: 0.16, color: '#B87D44' },
-        { x: -0.1, y: 0.045, z: 1.6, w: 13.6, h: 0.015, d: 0.16, color: '#B87D44' },
-        { x: -0.05, y: 0.28, z: -2.7, w: 14.1, h: 0.56, d: 0.4, color: '#1E1B4B' },
-        { x: -0.05, y: 0.28, z: 2.7, w: 14.1, h: 0.56, d: 0.4, color: '#1E1B4B' },
-        { x: 7.28, y: 0.38, z: 0, w: 0.48, h: 0.76, d: 5.8, color: '#EF4444' },
-        { x: 1.0, y: 1.75, z: -3.6, w: 0.35, h: 3.5, d: 0.35, color: '#1E293B' },
-        { x: 5.4, y: 1.75, z: -3.6, w: 0.35, h: 3.5, d: 0.35, color: '#1E293B' },
-        { x: 3.2, y: 3.1, z: -3.6, w: 5.2, h: 1.45, d: 0.46, color: '#1E1B4B' },
+      const aParts: ColoredGeometryPart[] = [
+        { geo: buildBeveledBoxGeo(14.2, 0.04, 5.0, 0.02, 1), color: '#D9A066', y: 0.02 },
+        { geo: buildBeveledBoxGeo(13.6, 0.015, 0.16, 0.01, 1), color: '#B87D44', x: -0.1, y: 0.045, z: -1.6 },
+        { geo: buildBeveledBoxGeo(13.6, 0.015, 0.16, 0.01, 1), color: '#B87D44', x: -0.1, y: 0.045, z: 0 },
+        { geo: buildBeveledBoxGeo(13.6, 0.015, 0.16, 0.01, 1), color: '#B87D44', x: -0.1, y: 0.045, z: 1.6 },
+        { geo: buildBeveledBoxGeo(14.1, 0.56, 0.4, 0.05, 1), color: '#1E1B4B', x: -0.05, y: 0.28, z: -2.7 },
+        { geo: buildBeveledBoxGeo(14.1, 0.56, 0.4, 0.05, 1), color: '#1E1B4B', x: -0.05, y: 0.28, z: 2.7 },
+        { geo: buildBeveledBoxGeo(0.48, 0.76, 5.8, 0.06, 1), color: '#EF4444', x: 7.28, y: 0.38 },
+        { geo: new THREE.CylinderGeometry(0.16, 0.18, 3.5, 8), color: '#1E293B', x: 1.0, y: 1.75, z: -3.6 },
+        { geo: new THREE.CylinderGeometry(0.16, 0.18, 3.5, 8), color: '#1E293B', x: 5.4, y: 1.75, z: -3.6 },
+        { geo: buildBeveledBoxGeo(5.2, 1.45, 0.46, 0.06, 1), color: '#1E1B4B', x: 3.2, y: 3.1, z: -3.6 },
       ];
 
-      const pBoxes: VoxelBox[] = [
-        { x: 0, y: -0.22, z: 0, w: 0.36, h: 0.46, d: 0.36, color: '#F8FAFC' },
-        { x: 0, y: 0.1, z: 0, w: 0.28, h: 0.18, d: 0.28, color: '#DC2626' },
-        { x: 0, y: 0.28, z: 0, w: 0.22, h: 0.2, d: 0.22, color: '#F8FAFC' },
-        { x: 0, y: 0.44, z: 0, w: 0.26, h: 0.18, d: 0.26, color: '#F8FAFC' },
+      // Sculpted cylindrical bowling bottle pin
+      const pParts: ColoredGeometryPart[] = [
+        { geo: new THREE.CylinderGeometry(0.2, 0.16, 0.46, 12), color: '#F8FAFC', y: -0.22 },
+        { geo: new THREE.CylinderGeometry(0.11, 0.17, 0.2, 12), color: '#DC2626', y: 0.1 },
+        { geo: new THREE.CylinderGeometry(0.1, 0.11, 0.18, 12), color: '#F8FAFC', y: 0.28 },
+        { geo: new THREE.IcosahedronGeometry(0.14, 1), color: '#F8FAFC', y: 0.43 },
       ];
 
-      const psGeo = buildVoxelGeometry([
-        { x: -2.3, y: 0.85, z: 0, w: 0.36, h: 1.7, d: 0.36, color: '#78350F' },
-        { x: 2.3, y: 0.85, z: 0, w: 0.36, h: 1.7, d: 0.36, color: '#78350F' },
+      const psGeo = mergeColoredGeometries([
+        { geo: new THREE.CylinderGeometry(0.16, 0.2, 1.7, 8), color: '#78350F', x: -2.3, y: 0.85 },
+        { geo: new THREE.CylinderGeometry(0.16, 0.2, 1.7, 8), color: '#78350F', x: 2.3, y: 0.85 },
       ]);
 
-      const plGeo = buildVoxelGeometry([
-        { x: -1.4, y: 0, z: 0, w: 1.4, h: 0.28, d: 0.24, color: '#F97316' },
-        { x: 0, y: 0, z: 0, w: 1.4, h: 0.28, d: 0.24, color: '#F8FAFC' },
-        { x: 1.4, y: 0, z: 0, w: 1.4, h: 0.28, d: 0.24, color: '#F97316' },
+      const plGeo = mergeColoredGeometries([
+        { geo: buildBeveledBoxGeo(1.4, 0.28, 0.24, 0.04, 1), color: '#F97316', x: -1.4 },
+        { geo: buildBeveledBoxGeo(1.4, 0.28, 0.24, 0.04, 1), color: '#F8FAFC', x: 0 },
+        { geo: buildBeveledBoxGeo(1.4, 0.28, 0.24, 0.04, 1), color: '#F97316', x: 1.4 },
       ]);
 
-      // North-East Hill Wind Turbine Tower
-      const tbGeo = buildVoxelGeometry([
-        { x: 0, y: 0.45, z: 0, w: 1.8, h: 0.9, d: 1.8, color: '#94A3B8' },
-        { x: 0, y: 4.5, z: 0, w: 0.72, h: 8.2, d: 0.72, color: '#F8FAFC' },
-        { x: 0, y: 8.6, z: 0.25, w: 1.0, h: 0.9, d: 1.6, color: '#E2E8F0' },
+      // Sculpted tapered Wind Turbine Tower (cylindrical mast + aerodynamic nacelle)
+      const tbGeo = mergeColoredGeometries([
+        { geo: new THREE.CylinderGeometry(0.85, 1.15, 0.9, 10), color: '#94A3B8', y: 0.45 },
+        { geo: new THREE.CylinderGeometry(0.26, 0.45, 8.2, 10), color: '#F8FAFC', y: 4.5 },
+        { geo: buildBeveledBoxGeo(0.95, 0.85, 1.65, 0.14, 2), color: '#E2E8F0', y: 8.6, z: 0.25 },
       ]);
 
-      // 3-Blade Wind Turbine Rotor
-      const blBoxes: VoxelBox[] = [
-        { x: 0, y: 0, z: 0, w: 0.55, h: 0.55, d: 0.5, color: '#E10600' },
-        { x: 0, y: 2.1, z: 0.15, w: 0.38, h: 3.8, d: 0.12, color: '#F8FAFC' },
-        { x: -1.8, y: -1.05, z: 0.15, w: 3.2, h: 0.38, d: 0.12, color: '#F8FAFC' },
-        { x: 1.8, y: -1.05, z: 0.15, w: 3.2, h: 0.38, d: 0.12, color: '#F8FAFC' },
+      const blParts: ColoredGeometryPart[] = [
+        { geo: new THREE.ConeGeometry(0.32, 0.65, 10), color: '#E10600', z: 0.15, rx: Math.PI / 2 },
+        { geo: new THREE.ConeGeometry(0.24, 3.85, 4), color: '#F8FAFC', y: 2.0, z: 0.1, sz: 0.35 },
+        { geo: new THREE.ConeGeometry(0.24, 3.85, 4), color: '#F8FAFC', x: -1.73, y: -1.0, z: 0.1, rz: (Math.PI * 2) / 3, sz: 0.35 },
+        { geo: new THREE.ConeGeometry(0.24, 3.85, 4), color: '#F8FAFC', x: 1.73, y: -1.0, z: 0.1, rz: (-Math.PI * 2) / 3, sz: 0.35 },
       ];
 
       return {
-        rampGeo: buildVoxelGeometry(rBoxes),
-        alleyGeo: buildVoxelGeometry(aBoxes),
-        pinGeo: buildVoxelGeometry(pBoxes),
+        rampGeo: mergeColoredGeometries(rParts),
+        alleyGeo: mergeColoredGeometries(aParts),
+        pinGeo: mergeColoredGeometries(pParts),
         postGeo: psGeo,
         plankGeo: plGeo,
         turbineGeo: tbGeo,
-        bladesGeo: buildVoxelGeometry(blBoxes),
+        bladesGeo: mergeColoredGeometries(blParts),
       };
     }, []);
 
@@ -276,10 +298,9 @@ export function PlaygroundToys() {
     if (dominoPadCooldownRef.current > 0) dominoPadCooldownRef.current -= dt;
 
     if (turbineBladesRef.current) {
-      turbineBladesRef.current.rotation.z -= dt * 1.35;
+      turbineBladesRef.current.rotation.z -= dt * 1.45;
     }
 
-    // Apply H-horn shockwave to pins, dominoes & hurdles
     if (shockwaveState.nonce !== lastShockNonceRef.current) {
       lastShockNonceRef.current = shockwaveState.nonce;
       const sx = shockwaveState.x;
@@ -302,7 +323,6 @@ export function PlaygroundToys() {
       plankRefs.current.forEach((rb) => push(rb, 4.4));
     }
 
-    // Check bowling & domino states (~4 Hz)
     pinCheckTimerRef.current += dt;
     if (pinCheckTimerRef.current >= 0.25) {
       pinCheckTimerRef.current = 0;
@@ -318,10 +338,11 @@ export function PlaygroundToys() {
         if (knocked >= 8 && !strikeAnnouncedRef.current) {
           strikeAnnouncedRef.current = true;
           soundEngine.playScoreChime();
+          unlockAchievement('strike-master');
           triggerGpRadio(
             knocked >= 10
-              ? 'GP: STRIKE! All 10 bowling pins scattered!'
-              : `GP: Big spare! ${knocked}/10 bowling pins knocked down!`,
+              ? 'GP: STRIKE! All 10 bowling pins scattered! (Strike Master unlocked)'
+              : `GP: Big spare! ${knocked}/10 pins knocked down! (Strike Master unlocked)`,
           );
         }
       }
@@ -336,12 +357,12 @@ export function PlaygroundToys() {
         if (fallenDominoes >= 12) {
           dominoAnnouncedRef.current = true;
           soundEngine.playScoreChime();
-          triggerGpRadio('GP: Domino chain complete! 16-tile cascade cleared!');
+          unlockAchievement('domino-architect');
+          triggerGpRadio('GP: Domino chain complete! 18-tile cascade cleared! (Domino Architect unlocked)');
         }
       }
     }
 
-    // Bowling reset pad
     const distReset = Math.hypot(
       liveVehiclePose.x - (bx - 8.2),
       liveVehiclePose.z - bz,
@@ -353,57 +374,61 @@ export function PlaygroundToys() {
       triggerGpRadio('GP: Bowling pins racked fresh for another roll!');
     }
 
-    // Domino reset pad ([dx - 10, dz])
     const distDominoReset = Math.hypot(
-      liveVehiclePose.x - (dx - 10),
+      liveVehiclePose.x - (dx - 11.2),
       liveVehiclePose.z - dz,
     );
-    if (distDominoReset < 2.1 && dominoPadCooldownRef.current <= 0) {
+    if (distDominoReset < 2.2 && dominoPadCooldownRef.current <= 0) {
       dominoPadCooldownRef.current = 2.5;
       resetDominoes();
       soundEngine.playUiChime();
+      triggerGpRadio('GP: All 18 colorful dominoes stood back up cleanly!');
     }
   });
 
   return (
     <group>
-      {/* 3 Voxel Stunt Ramps */}
-      {STUNT_RAMPS.map((ramp) => (
-        <group key={ramp.id} position={[ramp.x, 0, ramp.z]} rotation={[0, ramp.rotY, 0]}>
-          <RigidBody type="fixed" colliders={false}>
-            <CuboidCollider
-              args={[1.95, 0.16, 2.35]}
-              position={[0, 0.44, 0.15]}
-              rotation={[0.24, 0, 0]}
-              friction={0}
-            />
-          </RigidBody>
-          <mesh geometry={rampGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
-        </group>
-      ))}
-
-      {/* North-East Headland Wind Turbine at [92, 0, -56] */}
-      <group position={[92, 0, -56]} rotation={[0, -0.5, 0]}>
+      {/* Wind Turbine Spire at NE Headland [104, 0, -64] */}
+      <group position={[104, 0, -64]} rotation={[0, -0.55, 0]}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_USER_DATA}>
-          <CuboidCollider args={[0.9, 4.5, 0.9]} position={[0, 4.5, 0]} />
+          <CylinderCollider args={[4.4, 0.72]} position={[0, 4.4, 0]} />
         </RigidBody>
-        <mesh geometry={turbineGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
-        <group ref={turbineBladesRef} position={[0, 8.6, 1.08]}>
-          <mesh geometry={bladesGeo} material={MATTE_VOXEL_MATERIAL} castShadow />
+        <mesh geometry={turbineGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
+        <group ref={turbineBladesRef} position={[0, 8.6, 1.15]}>
+          <mesh geometry={bladesGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow />
         </group>
       </group>
 
-      {/* 10-Pin Voxel Bowling Alley at [26, 26] */}
+      {/* Smooth Curved Stunt Launch Ramps */}
+      {STUNT_RAMPS.map((ramp) => (
+        <group key={ramp.id} position={[ramp.x, 0, ramp.z]} rotation={[0, ramp.rotY, 0]}>
+          <RigidBody type="fixed" colliders={false} friction={0} restitution={0.05}>
+            <CuboidCollider
+              args={[1.82, 0.25, 2.7]}
+              position={[0, 0.42, 0]}
+              rotation={[-0.24, 0, 0]}
+            />
+          </RigidBody>
+          <RigidBody type="fixed" colliders={false} userData={STATIC_USER_DATA}>
+            <CuboidCollider args={[0.15, 0.35, 2.4]} position={[-1.92, 0.45, 0.1]} />
+            <CuboidCollider args={[0.15, 0.35, 2.4]} position={[1.92, 0.45, 0.1]} />
+          </RigidBody>
+          <mesh geometry={rampGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
+        </group>
+      ))}
+
+      {/* NH-44 Bowling Alley at [76, 62] */}
       <group position={[bx, 0, bz]}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_USER_DATA}>
-          <CuboidCollider args={[7.4, 0.28, 0.22]} position={[0, 0.28, -2.7]} />
-          <CuboidCollider args={[7.4, 0.28, 0.22]} position={[0, 0.28, 2.7]} />
-          <CuboidCollider args={[0.25, 0.45, 2.9]} position={[7.3, 0.45, 0]} />
+          <CuboidCollider args={[7.0, 0.3, 0.22]} position={[-0.05, 0.3, -2.7]} />
+          <CuboidCollider args={[7.0, 0.3, 0.22]} position={[-0.05, 0.3, 2.7]} />
+          <CuboidCollider args={[0.25, 0.4, 2.9]} position={[7.28, 0.4, 0]} />
+          <CuboidCollider args={[0.22, 1.8, 0.22]} position={[1.0, 1.8, -3.6]} />
+          <CuboidCollider args={[0.22, 1.8, 0.22]} position={[5.4, 1.8, -3.6]} />
         </RigidBody>
-        <mesh geometry={alleyGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
-
-        <mesh position={[3.2, 3.1, -3.35]}>
-          <planeGeometry args={[4.8, 1.2]} />
+        <mesh geometry={alleyGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
+        <mesh position={[3.2, 3.1, -3.33]}>
+          <planeGeometry args={[4.95, 1.25]} />
           <meshStandardMaterial
             map={bowlingSignTex}
             emissive="#FFFFFF"
@@ -412,7 +437,6 @@ export function PlaygroundToys() {
           />
         </mesh>
 
-        {/* Bowling Reset Pad */}
         <group
           position={[-8.2, 0.036, 0]}
           onClick={(e) => {
@@ -422,17 +446,16 @@ export function PlaygroundToys() {
           }}
         >
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[1.4, 1.75, 24]} />
+            <ringGeometry args={[1.2, 1.55, 24]} />
             <meshStandardMaterial color="#FB7185" emissive="#E11D48" emissiveIntensity={0.9} />
           </mesh>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.003, 0]}>
-            <circleGeometry args={[1.38, 24]} />
+            <circleGeometry args={[1.18, 24]} />
             <meshStandardMaterial color="#FB7185" transparent opacity={0.22} />
           </mesh>
         </group>
       </group>
 
-      {/* 10 Dynamic Rapier Bowling Pins */}
       {pinPositions.map((pos, idx) => (
         <RigidBody
           key={`pin-${idx}`}
@@ -455,13 +478,13 @@ export function PlaygroundToys() {
           }}
         >
           <CylinderCollider args={[0.48, 0.19]} mass={0.28} />
-          <mesh geometry={pinGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+          <mesh geometry={pinGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         </RigidBody>
       ))}
 
-      {/* 16-Tile Curved Domino Chain at [26, 39] */}
+      {/* 18-Tile Curved Domino Chain at [76, 74] */}
       <group
-        position={[dx - 10, 0.036, dz]}
+        position={[dx - 11.2, 0.036, dz]}
         onClick={(e) => {
           e.stopPropagation();
           resetDominoes();
@@ -503,19 +526,19 @@ export function PlaygroundToys() {
           <CuboidCollider args={[0.42, 0.94, 0.15]} mass={0.35} />
           <mesh castShadow receiveShadow>
             <boxGeometry args={[0.84, 1.88, 0.3]} />
-            <meshStandardMaterial color={dom.color} roughness={0.82} metalness={0.05} />
+            <meshStandardMaterial color={dom.color} roughness={0.78} metalness={0.05} />
           </mesh>
         </RigidBody>
       ))}
 
-      {/* 3 Breakable Wooden Hurdles */}
+      {/* 3 Breakable Hurdles */}
       {HURDLE_POSITIONS.map((pos, hIdx) => (
         <group key={`hurdle-posts-${hIdx}`} position={pos}>
           <RigidBody type="fixed" colliders={false} userData={STATIC_USER_DATA}>
             <CuboidCollider args={[0.2, 0.85, 0.2]} position={[-2.3, 0.85, 0]} />
             <CuboidCollider args={[0.2, 0.85, 0.2]} position={[2.3, 0.85, 0]} />
           </RigidBody>
-          <mesh geometry={postGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+          <mesh geometry={postGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         </group>
       ))}
       {hurdlePlanks.map((pl) => (
@@ -537,7 +560,7 @@ export function PlaygroundToys() {
           }}
         >
           <CuboidCollider args={[2.1, 0.14, 0.12]} mass={0.32} />
-          <mesh geometry={plankGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+          <mesh geometry={plankGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         </RigidBody>
       ))}
     </group>

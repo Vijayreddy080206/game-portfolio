@@ -18,7 +18,6 @@ export function LaunchPreloader() {
   const [revPressed, setRevPressed] = useState(false);
   const prevLightsRef = useRef(0);
 
-  // Fallback readiness guard if WebGL snapshot timer takes longer on slow GPUs
   useEffect(() => {
     if (gamePhase !== 'preloader') return;
     const guard = window.setTimeout(() => {
@@ -33,9 +32,13 @@ export function LaunchPreloader() {
   useEffect(() => {
     if (gamePhase !== 'preloader') return;
     let raf = 0;
-    const tick = () => {
-      setRevUi(launchControlState.revLevel);
-      setRevPressed(launchControlState.revHeld);
+    let lastTick = 0;
+    const tick = (now: number) => {
+      if (now - lastTick >= 45) {
+        lastTick = now;
+        setRevUi(launchControlState.revLevel);
+        setRevPressed(launchControlState.revHeld);
+      }
       raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
@@ -72,7 +75,7 @@ export function LaunchPreloader() {
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex flex-col justify-between p-4 sm:p-8 bg-gradient-to-t from-slate-950/92 via-slate-950/40 to-slate-950/88 pointer-events-auto select-none">
+    <div className="fixed inset-0 z-30 flex flex-col justify-between p-4 sm:p-8 bg-gradient-to-t from-slate-950/92 via-slate-950/38 to-slate-950/88 pointer-events-auto select-none">
       {/* Top Carbon Telemetry Header + 2D CV Quick Bypass */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -83,7 +86,7 @@ export function LaunchPreloader() {
             </span>
           </div>
           <span className="hidden md:inline text-xs font-mono-tech text-slate-300/85">
-            Pulivendula → F1 Overpass → NIIT Neemrana
+            Pulivendula → F1 Figure-8 Circuit → Explorer Sanctuary → NIIT Neemrana
           </span>
         </div>
 
@@ -131,18 +134,17 @@ export function LaunchPreloader() {
         </h1>
         <p className="mt-2.5 max-w-xl text-xs sm:text-sm text-slate-200/90 bg-slate-950/60 backdrop-blur-sm px-4 py-1.5 rounded-full border border-white/10">
           {worldReady
-            ? 'All 5 gantry lights lit — rev engine or launch onto the tarmac!'
-            : `Streaming 240×240 matte-voxel terrain & satellite map (${Math.round(loadProgress)}%)...`}
+            ? 'All 5 gantry lights lit — rev engine or launch onto the asymmetric island!'
+            : `Streaming 260×260 low-poly terrain, foliage & 3D satellite map (${Math.round(loadProgress)}%)...`}
         </p>
       </div>
 
       {/* Bottom Interactive F1 Pit-Wall Launch & RPM Control Panel */}
       <div className="mx-auto w-full max-w-xl rounded-3xl bg-slate-950/90 backdrop-blur-xl border border-white/18 p-4 sm:p-5 shadow-2xl">
-        {/* Live Segmented Tachometer */}
         <div className="flex items-center justify-between text-xs font-mono-tech mb-2">
           <span className="flex items-center gap-1.5 text-slate-300 font-bold">
             <Gauge className="w-4 h-4 text-red-500" />
-            DUCATI L-TWIN · {displayRpm.toLocaleString()} RPM
+            {vehicleType === 'f1' ? 'F1 V8 SCREAMER' : 'DUCATI L-TWIN'} · {displayRpm.toLocaleString()} RPM
           </span>
           <span className="text-amber-300 font-bold">
             {worldReady ? 'GRID READY · 100%' : `LOADING ${Math.round(loadProgress)}%`}
@@ -214,7 +216,7 @@ export function LaunchPreloader() {
         </div>
 
         <p className="mt-2.5 text-center text-[11px] font-mono-tech text-slate-400">
-          Press <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">ENTER</kbd> to launch straight into the showcase · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">C</kbd> switches camera
+          Press <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">ENTER</kbd> to launch straight onto the track · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">C</kbd> cycles cameras · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">M</kbd> full map
         </p>
       </div>
     </div>

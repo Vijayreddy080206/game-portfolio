@@ -2,19 +2,24 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
-import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL, type VoxelBox } from '../../engine/voxelBuilder';
+import {
+  buildBeveledBoxGeo,
+  mergeColoredGeometries,
+  STYLIZED_LOWPOLY_MATERIAL,
+  type ColoredGeometryPart,
+} from '../../engine/voxelBuilder';
 import { useWorldStore } from '../../store/useWorldStore';
 import { soundEngine } from '../../engine/SoundEngine';
 
 const STATIC_OBSTACLE_USER_DATA = { isStaticObstacle: true };
 
 /**
- * Upgraded V2 Project Landmarks (aligned with dedicated pull-off parking bays):
- * - Hospital Readmission Med-Lab ([-20, -3])
- * - GenAI Knowledge Dome ([-63, -6])
- * - YouTube Multi-Agent Studio ([-63, -32])
- * - Ionic Pulse Wealth Tower ([63, -6])
- * - Hoshitha Boutique ([63, -32])
+ * V6 Asymmetric Stylized Low-Poly Project Landmarks aligned 1:1 with pull-off bays:
+ * - Hospital Readmission Med-Lab ([52, -59.5])
+ * - GenAI Knowledge Dome ([95.5, -49])
+ * - YouTube Multi-Agent Studio ([78, -71.5])
+ * - Ionic Pulse Wealth Tower ([96, -9])
+ * - Hoshitha Boutique ([107.5, 17.5])
  */
 export function TechLandmarks() {
   const timeOfDay = useWorldStore((s) => s.timeOfDay);
@@ -30,121 +35,100 @@ export function TechLandmarks() {
     medLabGeo,
     medCrossGeo,
     domeGeo,
-    orbitCubeGeo,
+    orbitOrbGeo,
     studioGeo,
     dishGeo,
     towerGeo,
     boutiqueGeo,
   } = useMemo(() => {
-    // 1. Hospital Readmission Med-Lab ([-20, -3])
-    const mBoxes: VoxelBox[] = [
-      { x: 0, y: 0.1, z: 0, w: 9.4, h: 0.2, d: 7.4, color: '#CBD5E1' },
-      // Entrance steps facing +Z toward [-20, 4.8] bay
-      { x: 0, y: 0.18, z: 3.8, w: 3.6, h: 0.16, d: 1.0, color: '#94A3B8' },
-      // Main stepped clinic block + side wing
-      { x: 0, y: 2.0, z: 0, w: 7.8, h: 3.6, d: 5.8, color: '#F8FAFC' },
-      { x: -2.4, y: 1.5, z: -0.4, w: 3.6, h: 2.6, d: 4.8, color: '#E2E8F0' },
-      { x: 0, y: 3.95, z: 0, w: 8.4, h: 0.4, d: 6.4, color: '#14B8A6' },
-      // Ambulance bay awning & glass doors
-      { x: 0, y: 1.65, z: 3.4, w: 3.4, h: 0.3, d: 1.5, color: '#0D9488' },
-      { x: 0, y: 1.05, z: 2.94, w: 2.0, h: 2.1, d: 0.18, color: '#0F172A' },
-      // Teal accent fins & rooftop HVAC
-      { x: -3.95, y: 2.0, z: 0, w: 0.18, h: 0.65, d: 5.0, color: '#14B8A6' },
-      { x: 3.95, y: 2.0, z: 0, w: 0.18, h: 0.65, d: 5.0, color: '#14B8A6' },
-      { x: 2.0, y: 4.45, z: -1.4, w: 1.6, h: 0.6, d: 1.4, color: '#64748B' },
+    // 1. Hospital Readmission Med-Lab ([52, -59.5])
+    const medParts: ColoredGeometryPart[] = [
+      { geo: buildBeveledBoxGeo(9.4, 0.2, 7.4, 0.05, 1), color: '#CBD5E1', y: 0.1 },
+      { geo: buildBeveledBoxGeo(3.6, 0.16, 1.0, 0.04, 1), color: '#94A3B8', y: 0.18, z: 3.8 },
+      { geo: buildBeveledBoxGeo(7.8, 3.6, 5.8, 0.14, 2), color: '#F8FAFC', y: 2.0 },
+      { geo: buildBeveledBoxGeo(3.6, 2.6, 4.8, 0.12, 2), color: '#E2E8F0', x: -2.4, y: 1.5, z: -0.4 },
+      { geo: buildBeveledBoxGeo(8.4, 0.42, 6.4, 0.1, 2), color: '#14B8A6', y: 3.95 },
+      { geo: buildBeveledBoxGeo(3.4, 0.3, 1.5, 0.06, 2), color: '#0D9488', y: 1.65, z: 3.4 },
+      { geo: buildBeveledBoxGeo(2.0, 2.1, 0.18, 0.03, 1), color: '#0F172A', y: 1.05, z: 2.94 },
+      { geo: buildBeveledBoxGeo(0.18, 0.65, 5.0, 0.03, 1), color: '#14B8A6', x: -3.95, y: 2.0 },
+      { geo: buildBeveledBoxGeo(0.18, 0.65, 5.0, 0.03, 1), color: '#14B8A6', x: 3.95, y: 2.0 },
+      { geo: new THREE.CylinderGeometry(0.75, 0.75, 0.6, 10), color: '#64748B', x: 2.0, y: 4.45, z: -1.4 },
     ];
-    const mcBoxes: VoxelBox[] = [
-      { x: 0, y: 0, z: 0, w: 1.9, h: 0.58, d: 0.58, color: '#EF4444' },
-      { x: 0, y: 0, z: 0, w: 0.58, h: 1.9, d: 0.58, color: '#EF4444' },
+    const mcGeo = mergeColoredGeometries([
+      { geo: buildBeveledBoxGeo(1.9, 0.56, 0.56, 0.08, 2), color: '#EF4444' },
+      { geo: buildBeveledBoxGeo(0.56, 1.9, 0.56, 0.08, 2), color: '#EF4444' },
+    ]);
+
+    // 2. GenAI Geodesic Knowledge Dome ([95.5, -49])
+    const domeParts: ColoredGeometryPart[] = [
+      { geo: buildBeveledBoxGeo(9.8, 0.24, 9.8, 0.06, 1), color: '#1E293B', y: 0.12 },
+      { geo: buildBeveledBoxGeo(1.4, 0.2, 4.2, 0.04, 1), color: '#475569', x: 4.9, y: 0.15 },
+      { geo: new THREE.CylinderGeometry(4.2, 4.7, 2.4, 8), color: '#312E81', y: 1.4, ry: Math.PI / 8 },
+      { geo: new THREE.CylinderGeometry(2.9, 4.1, 1.35, 8), color: '#4338CA', y: 3.2, ry: Math.PI / 8 },
+      { geo: new THREE.CylinderGeometry(1.5, 2.85, 1.0, 8), color: '#06B6D4', y: 4.35, ry: Math.PI / 8 },
+      { geo: new THREE.IcosahedronGeometry(1.05, 1), color: '#67E8F9', y: 5.15 },
+      { geo: buildBeveledBoxGeo(0.45, 2.4, 2.6, 0.06, 1), color: '#06B6D4', x: 4.1, y: 1.3 },
+    ];
+    const orbGeo = new THREE.OctahedronGeometry(0.48, 0);
+    orbGeo.computeBoundingBox();
+    orbGeo.computeBoundingSphere();
+
+    // 3. YouTube Multi-Agent Broadcast Studio ([78, -71.5])
+    const sParts: ColoredGeometryPart[] = [
+      { geo: buildBeveledBoxGeo(9.4, 0.2, 8.2, 0.05, 1), color: '#18181B', y: 0.1 },
+      { geo: buildBeveledBoxGeo(7.6, 4.2, 6.6, 0.14, 2), color: '#27272A', y: 2.3 },
+      { geo: buildBeveledBoxGeo(0.28, 3.3, 5.6, 0.06, 2), color: '#DC2626', x: 3.86, y: 2.5 },
+      { geo: new THREE.ConeGeometry(1.2, 0.45, 3), color: '#F8FAFC', x: 4.08, y: 2.5, z: 0, rx: Math.PI / 2, rz: -Math.PI / 2 },
+      { geo: buildBeveledBoxGeo(8.2, 0.35, 7.2, 0.08, 2), color: '#EF4444', y: 4.55 },
+      { geo: new THREE.CylinderGeometry(0.14, 0.18, 2.8, 8), color: '#64748B', x: 4.5, y: 1.4, z: 3.5 },
+      { geo: new THREE.CylinderGeometry(0.12, 0.12, 1.6, 8), color: '#94A3B8', x: 4.8, y: 2.75, z: 2.9, rx: Math.PI / 2 },
+    ];
+    const dishParts: ColoredGeometryPart[] = [
+      { geo: new THREE.CylinderGeometry(0.12, 0.15, 1.1, 8), color: '#CBD5E1', y: 0.55 },
+      { geo: new THREE.ConeGeometry(0.95, 0.55, 12), color: '#F8FAFC', y: 1.25, z: 0.05, rx: Math.PI / 2 },
+      { geo: new THREE.IcosahedronGeometry(0.22, 1), color: '#EF4444', y: 1.25, z: 0.28 },
     ];
 
-    // 2. GenAI Knowledge Dome ([-63, -6])
-    const dBoxes: VoxelBox[] = [
-      { x: 0, y: 0.12, z: 0, w: 9.8, h: 0.24, d: 9.8, color: '#1E293B' },
-      { x: 4.9, y: 0.15, z: 0, w: 1.4, h: 0.2, d: 4.2, color: '#475569' },
-      { x: 0, y: 1.45, z: 0, w: 8.0, h: 2.5, d: 8.0, color: '#312E81' },
-      { x: 0, y: 3.2, z: 0, w: 6.4, h: 1.3, d: 6.4, color: '#4338CA' },
-      { x: 0, y: 4.25, z: 0, w: 4.5, h: 0.95, d: 4.5, color: '#06B6D4' },
-      { x: 0, y: 5.05, z: 0, w: 2.4, h: 0.65, d: 2.4, color: '#67E8F9' },
-      // Architectural buttresses
-      { x: -4.1, y: 1.4, z: -4.1, w: 0.6, h: 2.6, d: 0.6, color: '#06B6D4' },
-      { x: 4.1, y: 1.4, z: -4.1, w: 0.6, h: 2.6, d: 0.6, color: '#06B6D4' },
-      { x: -4.1, y: 1.4, z: 4.1, w: 0.6, h: 2.6, d: 0.6, color: '#06B6D4' },
-      { x: 4.1, y: 1.4, z: 4.1, w: 0.6, h: 2.6, d: 0.6, color: '#06B6D4' },
-      // Cyan portal facing +X toward [-54.5, -6]
-      { x: 4.05, y: 1.3, z: 0, w: 0.35, h: 2.4, d: 2.6, color: '#06B6D4' },
+    // 4. Ionic Pulse UHNI Wealth Tower ([96, -9])
+    const tBoxes: ColoredGeometryPart[] = [
+      { geo: buildBeveledBoxGeo(10.0, 0.24, 10.0, 0.06, 1), color: '#1E293B', y: 0.12 },
+      { geo: buildBeveledBoxGeo(1.6, 0.2, 4.4, 0.04, 1), color: '#475569', x: -4.9, y: 0.14 },
+      { geo: buildBeveledBoxGeo(7.0, 1.8, 7.0, 0.12, 2), color: '#1D4ED8', y: 1.1 },
+      { geo: buildBeveledBoxGeo(6.4, 6.8, 6.4, 0.14, 2), color: '#0F172A', y: 5.4 },
+      { geo: buildBeveledBoxGeo(5.2, 1.4, 5.2, 0.1, 2), color: '#1E3A8A', y: 9.5 },
+      { geo: new THREE.CylinderGeometry(0.18, 0.28, 2.2, 8), color: '#FACC15', y: 11.2 },
     ];
-    const ocBoxes: VoxelBox[] = [
-      { x: 0, y: 0, z: 0, w: 0.78, h: 0.78, d: 0.78, color: '#22D3EE' },
-    ];
+    for (const [fx, fz] of [[-3.3, -3.3], [3.3, -3.3], [-3.3, 3.3], [3.3, 3.3]]) {
+      tBoxes.push({
+        geo: buildBeveledBoxGeo(0.55, 7.4, 0.55, 0.08, 1),
+        color: '#3B82F6',
+        x: fx,
+        y: 5.2,
+        z: fz,
+      });
+    }
 
-    // 3. YouTube Multi-Agent Studio ([-63, -32])
-    const sBoxes: VoxelBox[] = [
-      { x: 0, y: 0.1, z: 0, w: 9.4, h: 0.2, d: 8.2, color: '#18181B' },
-      { x: 0, y: 2.3, z: 0, w: 7.6, h: 4.2, d: 6.6, color: '#27272A' },
-      // Crimson studio facade facing +X toward [-54.5, -32]
-      { x: 3.85, y: 2.5, z: 0, w: 0.26, h: 3.3, d: 5.6, color: '#DC2626' },
-      // Giant stepped voxel Play Button emblem
-      { x: 4.02, y: 2.5, z: -0.75, w: 0.3, h: 1.9, d: 0.55, color: '#F8FAFC' },
-      { x: 4.02, y: 2.5, z: -0.15, w: 0.3, h: 1.3, d: 0.55, color: '#F8FAFC' },
-      { x: 4.02, y: 2.5, z: 0.45, w: 0.3, h: 0.7, d: 0.55, color: '#F8FAFC' },
-      // Rooftop trim & studio crane prop
-      { x: 0, y: 4.55, z: 0, w: 8.2, h: 0.35, d: 7.2, color: '#EF4444' },
-      { x: 4.5, y: 1.4, z: 3.5, w: 0.3, h: 2.8, d: 0.3, color: '#64748B' },
-      { x: 4.8, y: 2.75, z: 2.9, w: 0.25, h: 0.25, d: 1.6, color: '#94A3B8' },
-    ];
-    const dishBoxes: VoxelBox[] = [
-      { x: 0, y: 0.55, z: 0, w: 0.24, h: 1.1, d: 0.24, color: '#CBD5E1' },
-      { x: 0, y: 1.25, z: 0, w: 1.6, h: 0.95, d: 0.22, color: '#F8FAFC' },
-      { x: 0, y: 1.25, z: 0.28, w: 0.38, h: 0.38, d: 0.42, color: '#EF4444' },
-    ];
-
-    // 4. Ionic Pulse Wealth Tower ([63, -6])
-    const tBoxes: VoxelBox[] = [
-      { x: 0, y: 0.14, z: 0, w: 10.2, h: 0.28, d: 10.2, color: '#1E293B' },
-      // Stepped glass-and-gold financial skyscraper
-      { x: 0, y: 4.4, z: 0, w: 6.6, h: 8.6, d: 6.6, color: '#1D4ED8' },
-      { x: 0, y: 9.4, z: 0, w: 5.0, h: 1.5, d: 5.0, color: '#2563EB' },
-      { x: 0, y: 10.5, z: 0, w: 3.4, h: 0.8, d: 3.4, color: '#1E40AF' },
-      // Gold corner architectural columns
-      { x: -3.35, y: 4.4, z: -3.35, w: 0.4, h: 8.8, d: 0.4, color: '#D4AF37' },
-      { x: 3.35, y: 4.4, z: -3.35, w: 0.4, h: 8.8, d: 0.4, color: '#D4AF37' },
-      { x: -3.35, y: 4.4, z: 3.35, w: 0.4, h: 8.8, d: 0.4, color: '#D4AF37' },
-      { x: 3.35, y: 4.4, z: 3.35, w: 0.4, h: 8.8, d: 0.4, color: '#D4AF37' },
-      // Gold crown spire
-      { x: 0, y: 11.6, z: 0, w: 0.45, h: 1.8, d: 0.45, color: '#FACC15' },
-      // Entrance canopy facing -X toward [54.5, -6]
-      { x: -3.9, y: 1.75, z: 0, w: 1.6, h: 0.35, d: 3.4, color: '#D4AF37' },
-    ];
-
-    // 5. Hoshitha Boutique ([63, -32])
-    const bBoxes: VoxelBox[] = [
-      { x: 0, y: 0.1, z: 0, w: 9.2, h: 0.2, d: 8.0, color: '#E2E8F0' },
-      { x: 0, y: 2.0, z: 0, w: 7.4, h: 3.8, d: 6.4, color: '#FFF1F2' },
-      { x: 0, y: 4.1, z: 0, w: 7.9, h: 0.45, d: 6.9, color: '#F43F5E' },
-      // Striped rose/gold awning facing -X toward [54.5, -32]
-      { x: -4.1, y: 2.45, z: -2.0, w: 1.5, h: 0.34, d: 1.0, color: '#F43F5E' },
-      { x: -4.1, y: 2.45, z: -1.0, w: 1.5, h: 0.34, d: 1.0, color: '#FDE047' },
-      { x: -4.1, y: 2.45, z: 0.0, w: 1.5, h: 0.34, d: 1.0, color: '#F43F5E' },
-      { x: -4.1, y: 2.45, z: 1.0, w: 1.5, h: 0.34, d: 1.0, color: '#FDE047' },
-      { x: -4.1, y: 2.45, z: 2.0, w: 1.5, h: 0.34, d: 1.0, color: '#F43F5E' },
-      { x: -3.75, y: 3.35, z: 0, w: 0.28, h: 0.72, d: 4.5, color: '#D4AF37' },
-      // Potted entrance planters
-      { x: -4.2, y: 0.45, z: -2.7, w: 0.75, h: 0.7, d: 0.75, color: '#A55E3A' },
-      { x: -4.2, y: 1.05, z: -2.7, w: 0.65, h: 0.65, d: 0.65, color: '#4CA030' },
-      { x: -4.2, y: 0.45, z: 2.7, w: 0.75, h: 0.7, d: 0.75, color: '#A55E3A' },
-      { x: -4.2, y: 1.05, z: 2.7, w: 0.65, h: 0.65, d: 0.65, color: '#4CA030' },
+    // 5. Hoshitha Boutique (Full-Stack MERN, [107.5, 17.5])
+    const bBoxes: ColoredGeometryPart[] = [
+      { geo: buildBeveledBoxGeo(9.2, 0.2, 8.2, 0.05, 1), color: '#F1F5F9', y: 0.1 },
+      { geo: buildBeveledBoxGeo(1.2, 0.18, 4.0, 0.04, 1), color: '#F43F5E', x: -4.5, y: 0.14 },
+      { geo: buildBeveledBoxGeo(7.4, 3.5, 6.4, 0.14, 2), color: '#FFF1F2', y: 1.95 },
+      { geo: buildBeveledBoxGeo(7.8, 0.48, 6.8, 0.1, 2), color: '#F43F5E', y: 3.92 },
+      { geo: buildBeveledBoxGeo(1.9, 0.45, 5.8, 0.06, 2), color: '#FB7185', x: -4.25, y: 2.35 },
+      { geo: buildBeveledBoxGeo(0.35, 1.9, 5.0, 0.04, 1), color: '#0F172A', x: -3.72, y: 1.25 },
+      { geo: buildBeveledBoxGeo(1.0, 1.1, 1.0, 0.08, 1), color: '#38BDF8', x: -4.2, y: 0.75, z: -2.0 },
+      { geo: buildBeveledBoxGeo(1.0, 1.1, 1.0, 0.08, 1), color: '#FACC15', x: -4.2, y: 0.75, z: 2.0 },
     ];
 
     return {
-      medLabGeo: buildVoxelGeometry(mBoxes),
-      medCrossGeo: buildVoxelGeometry(mcBoxes),
-      domeGeo: buildVoxelGeometry(dBoxes),
-      orbitCubeGeo: buildVoxelGeometry(ocBoxes),
-      studioGeo: buildVoxelGeometry(sBoxes),
-      dishGeo: buildVoxelGeometry(dishBoxes),
-      towerGeo: buildVoxelGeometry(tBoxes),
-      boutiqueGeo: buildVoxelGeometry(bBoxes),
+      medLabGeo: mergeColoredGeometries(medParts),
+      medCrossGeo: mcGeo,
+      domeGeo: mergeColoredGeometries(domeParts),
+      orbitOrbGeo: orbGeo,
+      studioGeo: mergeColoredGeometries(sParts),
+      dishGeo: mergeColoredGeometries(dishParts),
+      towerGeo: mergeColoredGeometries(tBoxes),
+      boutiqueGeo: mergeColoredGeometries(bBoxes),
     };
   }, []);
 
@@ -153,7 +137,7 @@ export function TechLandmarks() {
       medLabGeo.dispose();
       medCrossGeo.dispose();
       domeGeo.dispose();
-      orbitCubeGeo.dispose();
+      orbitOrbGeo.dispose();
       studioGeo.dispose();
       dishGeo.dispose();
       towerGeo.dispose();
@@ -163,7 +147,7 @@ export function TechLandmarks() {
     medLabGeo,
     medCrossGeo,
     domeGeo,
-    orbitCubeGeo,
+    orbitOrbGeo,
     studioGeo,
     dishGeo,
     towerGeo,
@@ -177,7 +161,7 @@ export function TechLandmarks() {
     }
     if (dataOrbitRef.current) {
       dataOrbitRef.current.rotation.y = t * 0.85;
-      dataOrbitRef.current.position.y = 6.1 + Math.sin(t * 2.1) * 0.22;
+      dataOrbitRef.current.position.y = 6.2 + Math.sin(t * 2.1) * 0.22;
     }
     if (ytDishRef.current) {
       ytDishRef.current.rotation.y = Math.sin(t * 0.9) * 0.85;
@@ -214,8 +198,8 @@ export function TechLandmarks() {
 
   return (
     <group>
-      {/* 1. Hospital Readmission Med-Lab ([-16, -13]) */}
-      <group position={[-16, 0, -13]} {...clickBind('hospital-ml')}>
+      {/* 1. Hospital Readmission Med-Lab ([52, 0, -59.5]) */}
+      <group position={[52, 0, -59.5]} {...clickBind('hospital-ml')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[4.2, 2.2, 3.2]} position={[0, 2.2, 0]} />
         </RigidBody>
@@ -223,29 +207,24 @@ export function TechLandmarks() {
           <planeGeometry args={[10.4, 8.4]} />
           <meshBasicMaterial color="#0F172A" transparent opacity={0.26} depthWrite={false} />
         </mesh>
-        <mesh geometry={medLabGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+        <mesh geometry={medLabGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         <mesh
           ref={medCrossRef}
           geometry={medCrossGeo}
-          material={MATTE_VOXEL_MATERIAL}
+          material={STYLIZED_LOWPOLY_MATERIAL}
           position={[0, 5.15, 0]}
           castShadow
         />
-        {/* Recessed Glowing Windows */}
         {[-2.2, 2.2].map((wx, i) => (
           <mesh key={i} position={[wx, 2.05, 2.93]}>
             <boxGeometry args={[1.35, 1.15, 0.1]} />
-            <meshStandardMaterial
-              color="#99F6E4"
-              emissive="#2DD4BF"
-              emissiveIntensity={winGlow}
-            />
+            <meshStandardMaterial color="#99F6E4" emissive="#2DD4BF" emissiveIntensity={winGlow} />
           </mesh>
         ))}
       </group>
 
-      {/* 2. GenAI Knowledge Dome ([-64, -19.5]) */}
-      <group position={[-64, 0, -19.5]} rotation={[0, -Math.PI / 2, 0]} {...clickBind('genai-rag')}>
+      {/* 2. GenAI Geodesic Knowledge Dome ([95.5, 0, -49]) facing -X bay */}
+      <group position={[95.5, 0, -49]} rotation={[0, Math.PI, 0]} {...clickBind('genai-rag')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[4.4, 2.6, 4.4]} position={[0, 2.6, 0]} />
         </RigidBody>
@@ -253,24 +232,23 @@ export function TechLandmarks() {
           <planeGeometry args={[10.8, 10.8]} />
           <meshBasicMaterial color="#0F172A" transparent opacity={0.28} depthWrite={false} />
         </mesh>
-        <mesh geometry={domeGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
-        <group ref={dataOrbitRef} position={[0, 6.1, 0]}>
+        <mesh geometry={domeGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
+        <group ref={dataOrbitRef} position={[0, 6.2, 0]}>
           {[0, 1, 2, 3].map((idx) => {
             const ang = (idx * Math.PI) / 2;
             return (
               <mesh
                 key={idx}
-                geometry={orbitCubeGeo}
-                material={MATTE_VOXEL_MATERIAL}
+                geometry={orbitOrbGeo}
                 position={[Math.cos(ang) * 2.6, 0, Math.sin(ang) * 2.6]}
-                rotation={[ang, ang, 0]}
                 castShadow
-              />
+              >
+                <meshStandardMaterial color="#22D3EE" emissive="#06B6D4" emissiveIntensity={0.85} />
+              </mesh>
             );
           })}
         </group>
-        {/* Glowing Dome Portal & Recessed Glass Ribbon */}
-        <mesh position={[4.2, 1.3, 0]}>
+        <mesh position={[4.3, 1.3, 0]}>
           <boxGeometry args={[0.1, 2.1, 2.1]} />
           <meshStandardMaterial
             color="#67E8F9"
@@ -278,18 +256,10 @@ export function TechLandmarks() {
             emissiveIntensity={isLit ? 2.4 : 0.85}
           />
         </mesh>
-        <mesh position={[0, 3.2, 3.22]}>
-          <boxGeometry args={[4.6, 0.55, 0.08]} />
-          <meshStandardMaterial
-            color="#67E8F9"
-            emissive="#22D3EE"
-            emissiveIntensity={winGlow}
-          />
-        </mesh>
       </group>
 
-      {/* 3. YouTube Multi-Agent Studio ([-66, -65]) */}
-      <group position={[-66, 0, -65]} {...clickBind('youtube-agents')}>
+      {/* 3. YouTube Multi-Agent Broadcast Studio ([78, 0, -71.5]) facing +Z bay */}
+      <group position={[78, 0, -71.5]} rotation={[0, -Math.PI / 2, 0]} {...clickBind('youtube-agents')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[4.2, 2.4, 3.6]} position={[0, 2.4, 0]} />
         </RigidBody>
@@ -297,30 +267,25 @@ export function TechLandmarks() {
           <planeGeometry args={[10.2, 9.2]} />
           <meshBasicMaterial color="#0F172A" transparent opacity={0.28} depthWrite={false} />
         </mesh>
-        <mesh geometry={studioGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+        <mesh geometry={studioGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         <mesh
           ref={ytDishRef}
           geometry={dishGeo}
-          material={MATTE_VOXEL_MATERIAL}
+          material={STYLIZED_LOWPOLY_MATERIAL}
           position={[0, 4.7, 0]}
           castShadow
         />
-        {/* Edit-suite side windows */}
         <mesh position={[0, 2.2, 3.33]}>
           <boxGeometry args={[4.2, 1.1, 0.08]} />
-          <meshStandardMaterial
-            color="#FCA5A5"
-            emissive="#EF4444"
-            emissiveIntensity={winGlow}
-          />
+          <meshStandardMaterial color="#FCA5A5" emissive="#EF4444" emissiveIntensity={winGlow} />
         </mesh>
         {isLit && (
           <pointLight position={[4.8, 2.5, 0]} color="#F87171" intensity={6} distance={14} />
         )}
       </group>
 
-      {/* 4. Ionic Pulse Wealth Tower ([91.5, -32.5]) */}
-      <group position={[91.5, 0, -32.5]} {...clickBind('ionic-pulse')}>
+      {/* 4. Ionic Pulse UHNI Wealth Tower ([96, 0, -9]) facing -X bay */}
+      <group position={[96, 0, -9]} {...clickBind('ionic-pulse')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[3.7, 5.2, 3.7]} position={[0, 5.2, 0]} />
         </RigidBody>
@@ -328,47 +293,32 @@ export function TechLandmarks() {
           <planeGeometry args={[11.2, 11.2]} />
           <meshBasicMaterial color="#0F172A" transparent opacity={0.3} depthWrite={false} />
         </mesh>
-        <mesh geometry={towerGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
-        {/* Illuminated multi-floor glass strips on West & South facades */}
+        <mesh geometry={towerGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         <mesh position={[-3.33, 5.1, 0]}>
           <boxGeometry args={[0.08, 6.8, 4.4]} />
-          <meshStandardMaterial
-            color="#60A5FA"
-            emissive="#3B82F6"
-            emissiveIntensity={winGlow}
-          />
+          <meshStandardMaterial color="#60A5FA" emissive="#3B82F6" emissiveIntensity={winGlow} />
         </mesh>
         <mesh position={[0, 5.1, 3.33]}>
           <boxGeometry args={[4.4, 6.8, 0.08]} />
-          <meshStandardMaterial
-            color="#93C5FD"
-            emissive="#3B82F6"
-            emissiveIntensity={winGlow}
-          />
+          <meshStandardMaterial color="#93C5FD" emissive="#3B82F6" emissiveIntensity={winGlow} />
         </mesh>
-        {/* Animated Financial Bar-Chart Pillars */}
         <group ref={wealthBarsRef} position={[-4.5, 0.28, 0]}>
-          <mesh position={[0, 0.95, -2.1]} castShadow>
-            <boxGeometry args={[0.75, 1.9, 0.75]} />
-            <meshStandardMaterial color="#38BDF8" roughness={0.75} />
-          </mesh>
-          <mesh position={[0, 0.95, -0.7]} castShadow>
-            <boxGeometry args={[0.75, 1.9, 0.75]} />
-            <meshStandardMaterial color="#FACC15" roughness={0.75} />
-          </mesh>
-          <mesh position={[0, 0.95, 0.7]} castShadow>
-            <boxGeometry args={[0.75, 1.9, 0.75]} />
-            <meshStandardMaterial color="#22C55E" roughness={0.75} />
-          </mesh>
-          <mesh position={[0, 0.95, 2.1]} castShadow>
-            <boxGeometry args={[0.75, 1.9, 0.75]} />
-            <meshStandardMaterial color="#60A5FA" roughness={0.75} />
-          </mesh>
+          {[
+            { z: -2.1, c: '#38BDF8' },
+            { z: -0.7, c: '#FACC15' },
+            { z: 0.7, c: '#22C55E' },
+            { z: 2.1, c: '#60A5FA' },
+          ].map((b, i) => (
+            <mesh key={i} position={[0, 0.95, b.z]} castShadow>
+              <cylinderGeometry args={[0.42, 0.42, 1.9, 8]} />
+              <meshStandardMaterial color={b.c} roughness={0.7} />
+            </mesh>
+          ))}
         </group>
       </group>
 
-      {/* 5. Hoshitha Boutique ([81, -68]) */}
-      <group position={[81, 0, -68]} {...clickBind('hoshitha-boutique')}>
+      {/* 5. Hoshitha Boutique ([107.5, 0, 17.5]) facing -X bay */}
+      <group position={[107.5, 0, 17.5]} {...clickBind('hoshitha-boutique')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[4.0, 2.2, 3.4]} position={[0, 2.2, 0]} />
         </RigidBody>
@@ -376,7 +326,7 @@ export function TechLandmarks() {
           <planeGeometry args={[10.0, 9.0]} />
           <meshBasicMaterial color="#0F172A" transparent opacity={0.26} depthWrite={false} />
         </mesh>
-        <mesh geometry={boutiqueGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+        <mesh geometry={boutiqueGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         <mesh position={[-3.73, 1.25, 0]}>
           <boxGeometry args={[0.08, 1.7, 4.6]} />
           <meshStandardMaterial
@@ -388,11 +338,7 @@ export function TechLandmarks() {
         </mesh>
         <mesh position={[0, 2.1, 3.22]}>
           <boxGeometry args={[3.4, 1.2, 0.08]} />
-          <meshStandardMaterial
-            color="#FDE68A"
-            emissive="#F59E0B"
-            emissiveIntensity={winGlow}
-          />
+          <meshStandardMaterial color="#FDE68A" emissive="#F59E0B" emissiveIntensity={winGlow} />
         </mesh>
       </group>
     </group>

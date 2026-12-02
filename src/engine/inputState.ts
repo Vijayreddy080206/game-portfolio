@@ -18,15 +18,16 @@ export const driveInput: DriveInputState = {
   brake: false,
 };
 
+// Kept synchronized by VehicleController for DrivingEffects & ExperienceZones compatibility
 export const liveVehiclePose = {
-  x: 2,
+  x: 16,
   y: 0.95,
-  z: 70,
+  z: 82,
   yaw: 0,
   speedKmh: 0,
   vx: 0,
   vz: 0,
-  rpm: 1900,
+  rpm: 1800,
   gear: 1,
   isDrifting: false,
   isBoosting: false,
@@ -52,16 +53,16 @@ export const launchControlState = {
 
 export const shockwaveState = {
   nonce: 0,
-  x: 2,
-  z: 70,
+  x: 16,
+  z: 82,
   time: -10,
 };
 
 export const confettiBurstState = {
   nonce: 0,
-  x: 2,
-  y: 1,
-  z: 56,
+  x: 16,
+  y: 1.4,
+  z: 70,
 };
 
 export const cameraBumpState = {

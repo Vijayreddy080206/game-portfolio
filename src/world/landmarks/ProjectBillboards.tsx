@@ -2,7 +2,11 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { LANDMARKS, type LandmarkItem } from '../../data/journeyData';
-import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL } from '../../engine/voxelBuilder';
+import {
+  buildBeveledBoxGeo,
+  mergeColoredGeometries,
+  STYLIZED_LOWPOLY_MATERIAL,
+} from '../../engine/voxelBuilder';
 import { soundEngine } from '../../engine/SoundEngine';
 import { useWorldStore } from '../../store/useWorldStore';
 
@@ -40,18 +44,15 @@ function createBillboardTexture(lm: LandmarkItem): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Rich dark studio slate card
     ctx.fillStyle = '#0F172A';
     ctx.fillRect(0, 0, 1024, 512);
 
-    // Top accent strip + subtle frame
     ctx.fillStyle = lm.accentColor;
     ctx.fillRect(0, 0, 1024, 18);
     ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.lineWidth = 6;
     ctx.strokeRect(3, 3, 1018, 506);
 
-    // Category pill
     const catLabel =
       lm.category === 'project'
         ? 'FLAGSHIP PROJECT'
@@ -68,13 +69,11 @@ function createBillboardTexture(lm: LandmarkItem): THREE.CanvasTexture {
     ctx.textBaseline = 'middle';
     ctx.fillText(catLabel, 188, 73);
 
-    // Zone text
     ctx.fillStyle = '#94A3B8';
     ctx.font = 'bold 26px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
     ctx.fillText(lm.zone.toUpperCase(), 976, 73);
 
-    // Bold Project Title
     ctx.fillStyle = '#F8FAFC';
     ctx.font = 'bold 54px "Space Grotesk", sans-serif';
     ctx.textAlign = 'left';
@@ -83,7 +82,6 @@ function createBillboardTexture(lm: LandmarkItem): THREE.CanvasTexture {
       ctx.fillText(line, 48, 162 + idx * 64);
     });
 
-    // Visual accent bar
     const barY = lines.length > 1 ? 276 : 244;
     ctx.fillStyle = '#1E293B';
     ctx.beginPath();
@@ -98,7 +96,6 @@ function createBillboardTexture(lm: LandmarkItem): THREE.CanvasTexture {
     ctx.roundRect(606, barY, 180, 20, 10);
     ctx.fill();
 
-    // Top 3 Tech Stack pills (fitted cleanly without ellipsis)
     const pills = lm.techStack.slice(0, 3);
     let px = 48;
     const py = 330;
@@ -118,11 +115,11 @@ function createBillboardTexture(lm: LandmarkItem): THREE.CanvasTexture {
       ctx.stroke();
       ctx.fillStyle = '#F1F5F9';
       ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
       ctx.fillText(label, px + 19, py + 28);
       px += w + 16;
     }
 
-    // Bottom interaction cue bar
     ctx.fillStyle = '#1E293B';
     ctx.fillRect(0, 424, 1024, 88);
     ctx.fillStyle = '#FACC15';
@@ -142,19 +139,19 @@ export function ProjectBillboards() {
 
   const frameGeo = useMemo(
     () =>
-      buildVoxelGeometry([
-        { x: -1.65, y: 0.95, z: 0, w: 0.26, h: 1.9, d: 0.26, color: '#1E293B' },
-        { x: 1.65, y: 0.95, z: 0, w: 0.26, h: 1.9, d: 0.26, color: '#1E293B' },
-        { x: -1.65, y: 0.1, z: 0, w: 0.6, h: 0.2, d: 0.6, color: '#475569' },
-        { x: 1.65, y: 0.1, z: 0, w: 0.6, h: 0.2, d: 0.6, color: '#475569' },
+      mergeColoredGeometries([
+        { geo: new THREE.CylinderGeometry(0.11, 0.14, 1.9, 8), color: '#1E293B', x: -1.65, y: 0.95 },
+        { geo: new THREE.CylinderGeometry(0.11, 0.14, 1.9, 8), color: '#1E293B', x: 1.65, y: 0.95 },
+        { geo: buildBeveledBoxGeo(0.62, 0.2, 0.62, 0.04, 1), color: '#475569', x: -1.65, y: 0.1 },
+        { geo: buildBeveledBoxGeo(0.62, 0.2, 0.62, 0.04, 1), color: '#475569', x: 1.65, y: 0.1 },
       ]),
     [],
   );
 
   const boardBackingGeo = useMemo(
     () =>
-      buildVoxelGeometry([
-        { x: 0, y: 0, z: -0.1, w: 4.9, h: 2.55, d: 0.18, color: '#1E293B' },
+      mergeColoredGeometries([
+        { geo: buildBeveledBoxGeo(4.92, 2.58, 0.2, 0.06, 2), color: '#1E293B', z: -0.1 },
       ]),
     [],
   );
@@ -201,36 +198,22 @@ export function ProjectBillboards() {
               document.body.style.cursor = 'auto';
             }}
           >
-            <RigidBody
-              type="fixed"
-              colliders={false}
-              userData={STATIC_OBSTACLE_USER_DATA}
-            >
+            <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
               <CuboidCollider args={[1.9, 1.5, 0.35]} position={[0, 1.5, 0]} />
             </RigidBody>
 
-            <mesh
-              geometry={frameGeo}
-              material={MATTE_VOXEL_MATERIAL}
-              castShadow
-              receiveShadow
-            />
+            <mesh geometry={frameGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
 
-            {/* Tilted 35-deg Easel Screen facing South-East isometric camera */}
             <group position={[0, 2.38, 0.05]} rotation={[-0.36, 0, 0]}>
-              <mesh
-                geometry={boardBackingGeo}
-                material={MATTE_VOXEL_MATERIAL}
-                castShadow
-              />
+              <mesh geometry={boardBackingGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow />
               {tex && (
-                <mesh position={[0, 0, 0.01]}>
+                <mesh position={[0, 0, 0.015]}>
                   <planeGeometry args={[4.66, 2.33]} />
                   <meshStandardMaterial
                     map={tex}
                     emissive="#FFFFFF"
                     emissiveMap={tex}
-                    emissiveIntensity={isNight ? 0.6 : 0.25}
+                    emissiveIntensity={isNight ? 0.65 : 0.26}
                     roughness={0.55}
                   />
                 </mesh>

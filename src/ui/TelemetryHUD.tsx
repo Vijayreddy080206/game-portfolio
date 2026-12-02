@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Award,
   Bike,
   Camera,
+  CloudLightning,
   Crown,
   FileText,
   Flame,
@@ -9,11 +11,11 @@ import {
   Map as MapIcon,
   Maximize2,
   Megaphone,
-  Moon,
   Music,
   Radio,
   RotateCcw,
   Sun,
+  Sunrise,
   Sunset,
   Timer,
   Trophy,
@@ -23,12 +25,12 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
-import { LANDMARKS, TIMELINE_MILESTONES } from '../data/journeyData';
+import { ACHIEVEMENTS, LANDMARKS, TIMELINE_MILESTONES } from '../data/journeyData';
 import { useWorldStore } from '../store/useWorldStore';
+import { liveTelemetry } from '../store/liveTelemetry';
 import {
   cameraBumpState,
   driveInput,
-  liveVehiclePose,
   shockwaveState,
 } from '../engine/inputState';
 import { soundEngine } from '../engine/SoundEngine';
@@ -51,13 +53,7 @@ export function TelemetryHUD() {
   const lotusUnlocked = useWorldStore((s) => s.lotusUnlocked);
   const cameraMode = useWorldStore((s) => s.cameraMode);
   const timeOfDay = useWorldStore((s) => s.timeOfDay);
-  const speedKmh = useWorldStore((s) => s.speedKmh);
   const bestSpeedKmh = useWorldStore((s) => s.bestSpeedKmh);
-  const rpm = useWorldStore((s) => s.rpm);
-  const gear = useWorldStore((s) => s.gear);
-  const isBoosting = useWorldStore((s) => s.isBoosting);
-  const isBoostPadActive = useWorldStore((s) => s.isBoostPadActive);
-  const inWater = useWorldStore((s) => s.inWater);
   const activeZone = useWorldStore((s) => s.activeZone);
   const activePadId = useWorldStore((s) => s.activePadId);
   const padProgress = useWorldStore((s) => s.padProgress);
@@ -68,9 +64,10 @@ export function TelemetryHUD() {
   const gpRadioId = useWorldStore((s) => s.gpRadioId);
   const volleyballScore = useWorldStore((s) => s.volleyballScore);
   const collectedTrophies = useWorldStore((s) => s.collectedTrophies);
+  const unlockedAchievements = useWorldStore((s) => s.unlockedAchievements);
+  const achievementToast = useWorldStore((s) => s.achievementToast);
   const activeTimelineIndex = useWorldStore((s) => s.activeTimelineIndex);
   const lapActive = useWorldStore((s) => s.lapActive);
-  const lapElapsedMs = useWorldStore((s) => s.lapElapsedMs);
   const currentSector = useWorldStore((s) => s.currentSector);
   const bestLapMs = useWorldStore((s) => s.bestLapMs);
   const lastSplitToast = useWorldStore((s) => s.lastSplitToast);
@@ -79,8 +76,6 @@ export function TelemetryHUD() {
   const sfxEnabled = useWorldStore((s) => s.sfxEnabled);
   const hasDriven = useWorldStore((s) => s.hasDriven);
   const discoveredIds = useWorldStore((s) => s.discoveredIds);
-  const vehicleMapPos = useWorldStore((s) => s.vehicleMapPos);
-  const vehicleMapYaw = useWorldStore((s) => s.vehicleMapYaw);
 
   const setViewMode = useWorldStore((s) => s.setViewMode);
   const toggleVehicleType = useWorldStore((s) => s.toggleVehicleType);
@@ -96,8 +91,20 @@ export function TelemetryHUD() {
   const openDrawer = useWorldStore((s) => s.openDrawer);
   const clearGpRadio = useWorldStore((s) => s.clearGpRadio);
   const clearSplitToast = useWorldStore((s) => s.clearSplitToast);
+  const clearAchievementToast = useWorldStore((s) => s.clearAchievementToast);
   const triggerGpRadio = useWorldStore((s) => s.triggerGpRadio);
   const markDriven = useWorldStore((s) => s.markDriven);
+
+  // Direct DOM refs updated at ~18Hz via rAF — ZERO 60Hz React re-renders!
+  const speedTextRef = useRef<HTMLSpanElement>(null);
+  const gearBadgeRef = useRef<HTMLSpanElement>(null);
+  const rpmBarRef = useRef<HTMLDivElement>(null);
+  const rpmTextRef = useRef<HTMLSpanElement>(null);
+  const lapClockRef = useRef<HTMLSpanElement>(null);
+  const statusDividerRef = useRef<HTMLDivElement>(null);
+  const wadingBadgeRef = useRef<HTMLSpanElement>(null);
+  const boostBadgeRef = useRef<HTMLSpanElement>(null);
+  const boostLabelRef = useRef<HTMLSpanElement>(null);
 
   const [hoveredMapLabel, setHoveredMapLabel] = useState<string | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
@@ -129,19 +136,88 @@ export function TelemetryHUD() {
 
   useEffect(() => {
     if (!gpRadioMessage) return;
-    const timer = window.setTimeout(() => {
-      clearGpRadio();
-    }, 4500);
+    const timer = window.setTimeout(() => clearGpRadio(), 4500);
     return () => window.clearTimeout(timer);
   }, [gpRadioMessage, gpRadioId, clearGpRadio]);
 
   useEffect(() => {
     if (!lastSplitToast) return;
-    const timer = window.setTimeout(() => {
-      clearSplitToast();
-    }, 3200);
+    const timer = window.setTimeout(() => clearSplitToast(), 3200);
     return () => window.clearTimeout(timer);
   }, [lastSplitToast, clearSplitToast]);
+
+  useEffect(() => {
+    if (!achievementToast) return;
+    soundEngine.playAchievement();
+    const timer = window.setTimeout(() => clearAchievementToast(), 4200);
+    return () => window.clearTimeout(timer);
+  }, [achievementToast, clearAchievementToast]);
+
+  // 18Hz rAF HUD DOM Synchronizer (Zero React state churn!)
+  useEffect(() => {
+    if (viewMode === '2d' || gamePhase === 'preloader') return;
+    let raf = 0;
+    let lastDraw = 0;
+
+    const tick = (now: number) => {
+      if (now - lastDraw >= 55) {
+        lastDraw = now;
+        const t = liveTelemetry;
+
+        if (speedTextRef.current) {
+          speedTextRef.current.textContent = String(Math.round(t.speedKmh));
+        }
+        if (gearBadgeRef.current) {
+          gearBadgeRef.current.textContent = `G${t.gear}`;
+        }
+
+        const isF1 = useWorldStore.getState().vehicleType === 'f1';
+        const minRpm = isF1 ? 5500 : 1800;
+        const maxRpm = isF1 ? 18000 : 11500;
+        const rpmPct = Math.max(
+          0,
+          Math.min(100, Math.round(((t.rpm - minRpm) / (maxRpm - minRpm)) * 100)),
+        );
+
+        if (rpmTextRef.current) {
+          rpmTextRef.current.textContent = `${Math.round(t.rpm).toLocaleString()} RPM`;
+        }
+        if (rpmBarRef.current) {
+          rpmBarRef.current.style.width = `${rpmPct}%`;
+          rpmBarRef.current.style.backgroundColor = t.inWater
+            ? '#67E8F9'
+            : rpmPct > 84 || t.isBoostPadActive
+              ? '#22D3EE'
+              : t.isBoosting
+                ? '#FBBF24'
+                : '#DC2626';
+        }
+        if (lapClockRef.current) {
+          lapClockRef.current.textContent = t.lapActive
+            ? formatLapTime(t.lapElapsedMs)
+            : 'READY';
+        }
+
+        const anyFlag = t.inWater || t.isBoosting || t.isBoostPadActive;
+        if (statusDividerRef.current) {
+          statusDividerRef.current.style.display = anyFlag ? 'flex' : 'none';
+        }
+        if (wadingBadgeRef.current) {
+          wadingBadgeRef.current.style.display = t.inWater ? 'flex' : 'none';
+        }
+        if (boostBadgeRef.current && boostLabelRef.current) {
+          const bActive = t.isBoosting || t.isBoostPadActive;
+          boostBadgeRef.current.style.display = bActive ? 'flex' : 'none';
+          boostBadgeRef.current.style.color = t.isBoostPadActive ? '#22D3EE' : '#FBBF24';
+          boostLabelRef.current.textContent = t.isBoostPadActive ? 'TURBO PAD' : 'DRS BOOST';
+        }
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [viewMode, gamePhase]);
 
   if (viewMode === '2d' || gamePhase === 'preloader') return null;
 
@@ -150,13 +226,9 @@ export function TelemetryHUD() {
     : null;
   const activeTimelineNode =
     activeTimelineIndex !== null ? TIMELINE_MILESTONES[activeTimelineIndex] : null;
-
-  const maxRpm = vehicleType === 'f1' ? 18000 : 11500;
-  const minRpm = vehicleType === 'f1' ? 5500 : 1800;
-  const rpmPct = Math.max(
-    0,
-    Math.min(100, Math.round(((rpm - minRpm) / (maxRpm - minRpm)) * 100)),
-  );
+  const unlockedToastDef = achievementToast
+    ? ACHIEVEMENTS.find((a) => a.id === achievementToast.id)
+    : null;
 
   const camLabel =
     cameraMode === 'chase'
@@ -164,6 +236,15 @@ export function TelemetryHUD() {
       : cameraMode === 'orbit'
         ? '360° Orbit'
         : 'Diorama';
+
+  const skyLabel =
+    timeOfDay === 'dawn'
+      ? 'Dawn'
+      : timeOfDay === 'afternoon'
+        ? 'Afternoon'
+        : timeOfDay === 'sunset'
+          ? 'Sunset'
+          : 'Night Storm';
 
   const bindTouchKey = (key: keyof typeof driveInput) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -187,7 +268,7 @@ export function TelemetryHUD() {
     <div className="fixed inset-0 pointer-events-none z-20 flex flex-col justify-between p-3 sm:p-5 select-none">
       {/* TOP BAR */}
       <div className="flex items-start justify-between gap-3">
-        {/* Top-Left: Identity, Sector, Vehicle Swap, Camera Switcher, Trophies & Lotus Livery */}
+        {/* Top-Left: Identity, Sector, Vehicle Swap, Camera Switcher, Trophies, Badges & Livery */}
         <div className="pointer-events-auto flex flex-col gap-1.5">
           <div className="flex items-center gap-2 rounded-xl bg-slate-950/78 backdrop-blur-md border border-white/15 px-3.5 py-2 shadow-lg">
             <span className="h-2.5 w-2.5 rounded-full bg-red-600 shadow-[0_0_8px_#dc2626]" />
@@ -254,6 +335,20 @@ export function TelemetryHUD() {
               <span>{collectedTrophies.length}/8</span>
             </div>
 
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playUiChime();
+                setMapOpen(true);
+              }}
+              className="flex items-center gap-1 rounded-lg bg-slate-950/78 hover:bg-slate-800 border border-cyan-400/30 px-2.5 py-1 text-[11px] font-mono-tech font-bold text-cyan-300 shadow cursor-pointer"
+              title="View Island Achievements & Map"
+            >
+              <Award className="w-3.5 h-3.5 text-amber-400" />
+              <span>{unlockedAchievements.length}/{ACHIEVEMENTS.length} Badges</span>
+            </button>
+
             {lotusUnlocked && (
               <button
                 type="button"
@@ -275,13 +370,15 @@ export function TelemetryHUD() {
           </div>
         </div>
 
-        {/* Top-Center: Live F1 Lap Timer / Sector Split + GP Radio */}
+        {/* Top-Center: Live Lap Stopwatch / Toasts / GP Radio */}
         <div className="hidden md:flex flex-1 flex-col items-center gap-1.5 px-2">
           {(lapActive || bestLapMs !== null) && (
             <div className="rounded-xl bg-slate-950/86 backdrop-blur-md border border-white/18 px-3.5 py-1.5 shadow-xl flex items-center gap-3 text-xs font-mono-tech">
               <span className="flex items-center gap-1.5 text-amber-300 font-bold">
                 <Timer className="w-3.5 h-3.5" />
-                {lapActive ? formatLapTime(lapElapsedMs) : 'READY'}
+                <span ref={lapClockRef} className="tabular-nums">
+                  {lapActive ? '0.00s' : 'READY'}
+                </span>
               </span>
               <span className="h-3 w-px bg-white/15" />
               <div className="flex items-center gap-1.5">
@@ -309,6 +406,23 @@ export function TelemetryHUD() {
                   </span>
                 </>
               )}
+            </div>
+          )}
+
+          {unlockedToastDef && (
+            <div
+              key={achievementToast?.toastId}
+              className="rounded-2xl bg-slate-950/92 backdrop-blur-xl border border-amber-400/60 px-4 py-2 shadow-2xl flex items-center gap-2.5"
+            >
+              <Award className="w-5 h-5 text-amber-400 shrink-0" />
+              <div className="text-left">
+                <div className="text-[10px] font-mono-tech font-bold text-amber-300 uppercase tracking-widest">
+                  ACHIEVEMENT UNLOCKED ({unlockedAchievements.length}/{ACHIEVEMENTS.length})
+                </div>
+                <div className="text-xs font-display font-bold text-white">
+                  {unlockedToastDef.title} — {unlockedToastDef.description}
+                </div>
+              </div>
             </div>
           )}
 
@@ -341,7 +455,7 @@ export function TelemetryHUD() {
           )}
         </div>
 
-        {/* Top-Right: 2D CV Mode, Lighting Cycle & Sound Controls */}
+        {/* Top-Right: 2D CV Mode, 4-Phase Sky Switcher & Sound Controls */}
         <div className="pointer-events-auto flex items-center gap-2 relative" ref={soundMenuRef}>
           <button
             type="button"
@@ -362,17 +476,19 @@ export function TelemetryHUD() {
               soundEngine.unlock();
               cycleTimeOfDay();
             }}
-            className="flex items-center gap-1.5 rounded-xl bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 px-3 py-2 text-xs font-mono-tech text-slate-100 shadow-lg transition-colors cursor-pointer capitalize"
-            title="Cycle Day / Sunset / Night"
+            className="flex items-center gap-1.5 rounded-xl bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 px-3 py-2 text-xs font-mono-tech text-slate-100 shadow-lg transition-colors cursor-pointer"
+            title="Cycle Dawn (Rooster) / Afternoon / Sunset / Night Storm (Thunder)"
           >
-            {timeOfDay === 'day' ? (
+            {timeOfDay === 'dawn' ? (
+              <Sunrise className="w-4 h-4 text-rose-300" />
+            ) : timeOfDay === 'afternoon' ? (
               <Sun className="w-4 h-4 text-amber-400" />
             ) : timeOfDay === 'sunset' ? (
               <Sunset className="w-4 h-4 text-orange-400" />
             ) : (
-              <Moon className="w-4 h-4 text-sky-300" />
+              <CloudLightning className="w-4 h-4 text-sky-300" />
             )}
-            <span className="hidden sm:inline">{timeOfDay}</span>
+            <span className="hidden sm:inline">{skyLabel}</span>
           </button>
 
           <button
@@ -484,14 +600,14 @@ export function TelemetryHUD() {
               </div>
 
               <p className="mt-2 pt-2 border-t border-white/10 text-[10px] font-mono-tech text-slate-400 leading-tight">
-                Suspends AudioContext instantly when tab loses focus.
+                Dawn rooster crow & Night thunderstorm SFX active. Auto-suspends on blur.
               </p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Mobile GP Radio & Lap Time */}
+      {/* Mobile GP Radio */}
       {gpRadioMessage && (
         <div className="md:hidden mx-auto mt-2 max-w-sm rounded-xl bg-slate-950/85 backdrop-blur-md border border-red-500/40 px-3 py-1.5 shadow-lg flex items-center gap-2">
           <Radio className="w-3.5 h-3.5 text-red-500 shrink-0 animate-pulse" />
@@ -501,7 +617,7 @@ export function TelemetryHUD() {
         </div>
       )}
 
-      {/* CENTER-BOTTOM PROMPT (Parking Pad / Pit-Box Swap / Active Timeline Node) */}
+      {/* CENTER-BOTTOM PROMPT */}
       <div className="flex flex-col items-center gap-2 my-auto justify-end pb-2">
         {activeTimelineNode && !activeLandmark && !openDrawerId && !isMapOpen && (
           <div className="rounded-2xl bg-slate-950/86 backdrop-blur-md border border-cyan-400/35 px-4 py-2 shadow-xl text-center">
@@ -562,7 +678,7 @@ export function TelemetryHUD() {
         )}
       </div>
 
-      {/* BOTTOM BAR: LEFT CLICK-ANYWHERE 3D SATELLITE MAP + KEYCAP STRIP + SPEEDOMETER */}
+      {/* BOTTOM BAR */}
       <div className="flex items-end justify-between gap-3">
         <div className="pointer-events-auto flex flex-col gap-2">
           {isTouchDevice && (
@@ -618,7 +734,7 @@ export function TelemetryHUD() {
             </div>
           )}
 
-          {/* Click-Anywhere 220x220 3D Satellite Mini-Map Card */}
+          {/* Click-Anywhere 224x224 3D Satellite Mini-Map Card */}
           <div
             onClick={() => {
               soundEngine.unlock();
@@ -649,8 +765,6 @@ export function TelemetryHUD() {
 
             <div className="relative w-full aspect-square">
               <TacticalMapView
-                vehiclePos={vehicleMapPos}
-                vehicleYaw={vehicleMapYaw}
                 discoveredIds={discoveredIds}
                 onHoverLabel={setHoveredMapLabel}
                 onBackgroundClick={() => {
@@ -680,7 +794,7 @@ export function TelemetryHUD() {
           </div>
         </div>
 
-        {/* Bottom-Center: Minimal Translucent Keycap Legend (Desktop) */}
+        {/* Bottom-Center Keycap Legend */}
         {!isTouchDevice && (
           <div
             className={`pointer-events-auto hidden lg:flex items-center gap-3 rounded-xl bg-slate-950/65 backdrop-blur-md border border-white/12 px-3.5 py-2 text-[11px] font-mono-tech text-slate-200 transition-opacity duration-500 ${
@@ -726,8 +840,8 @@ export function TelemetryHUD() {
                 soundEngine.unlock();
                 soundEngine.playHorn(vehicleType);
                 shockwaveState.nonce += 1;
-                shockwaveState.x = liveVehiclePose.x;
-                shockwaveState.z = liveVehiclePose.z;
+                shockwaveState.x = liveTelemetry.x;
+                shockwaveState.z = liveTelemetry.z;
                 cameraBumpState.intensity = Math.max(cameraBumpState.intensity, 0.25);
               }}
               className="flex items-center gap-1 hover:text-amber-300 cursor-pointer"
@@ -763,40 +877,38 @@ export function TelemetryHUD() {
           </div>
         )}
 
-        {/* Bottom-Right: Sleek F1 Digital Speedometer + Gearbox & RPM */}
-        <div className="pointer-events-auto rounded-2xl bg-slate-950/84 backdrop-blur-xl border border-white/15 px-4 py-3 shadow-2xl min-w-[168px]">
+        {/* Bottom-Right: Zero-Re-Render F1 Digital Speedometer + Gearbox & RPM */}
+        <div className="pointer-events-auto rounded-2xl bg-slate-950/84 backdrop-blur-xl border border-white/15 px-4 py-3 shadow-2xl min-w-[172px]">
           <div className="flex items-baseline justify-between gap-2">
             <div className="flex items-baseline gap-1.5">
-              <span className="font-mono-tech text-3xl font-bold text-white tabular-nums">
-                {speedKmh}
+              <span
+                ref={speedTextRef}
+                className="font-mono-tech text-3xl font-bold text-white tabular-nums"
+              >
+                0
               </span>
               <span className="text-[11px] font-mono-tech text-slate-400">KM/H</span>
             </div>
-            <span className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 text-[11px] font-mono-tech font-bold text-amber-300">
-              G{gear}
+            <span
+              ref={gearBadgeRef}
+              className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 text-[11px] font-mono-tech font-bold text-amber-300"
+            >
+              G1
             </span>
           </div>
 
-          {/* Live RPM Rev-Bar */}
           <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
             <div
-              className={`h-full transition-all duration-75 ${
-                inWater
-                  ? 'bg-cyan-300'
-                  : rpmPct > 84
-                    ? 'bg-cyan-400'
-                    : isBoostPadActive
-                      ? 'bg-cyan-400'
-                      : isBoosting
-                        ? 'bg-amber-400'
-                        : 'bg-red-600'
-              }`}
-              style={{ width: `${rpmPct}%` }}
+              ref={rpmBarRef}
+              className="h-full transition-[width] duration-75"
+              style={{ width: '0%', backgroundColor: '#DC2626' }}
             />
           </div>
 
           <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono-tech text-slate-400">
-            <span>{rpm.toLocaleString()} RPM</span>
+            <span ref={rpmTextRef}>
+              {vehicleType === 'f1' ? '5,500 RPM' : '1,800 RPM'}
+            </span>
             <span>{discoveredIds.length}/{LANDMARKS.length} STOPS</span>
           </div>
 
@@ -813,26 +925,28 @@ export function TelemetryHUD() {
             )}
           </div>
 
-          {(inWater || isBoosting || isBoostPadActive) && (
-            <div className="mt-1.5 pt-1.5 border-t border-white/10 flex items-center justify-between gap-2 text-[10px] font-mono-tech">
-              {inWater && (
-                <span className="flex items-center gap-0.5 font-bold text-cyan-300">
-                  <Waves className="w-3 h-3" />
-                  WADING
-                </span>
-              )}
-              {(isBoostPadActive || isBoosting) && (
-                <span
-                  className={`flex items-center gap-0.5 font-bold ml-auto ${
-                    isBoostPadActive ? 'text-cyan-400' : 'text-amber-400'
-                  }`}
-                >
-                  <Zap className="w-3 h-3" />
-                  {isBoostPadActive ? 'TURBO PAD' : 'DRS BOOST'}
-                </span>
-              )}
-            </div>
-          )}
+          <div
+            ref={statusDividerRef}
+            style={{ display: 'none' }}
+            className="mt-1.5 pt-1.5 border-t border-white/10 items-center justify-between gap-2 text-[10px] font-mono-tech"
+          >
+            <span
+              ref={wadingBadgeRef}
+              style={{ display: 'none' }}
+              className="items-center gap-0.5 font-bold text-cyan-300"
+            >
+              <Waves className="w-3 h-3" />
+              WADING
+            </span>
+            <span
+              ref={boostBadgeRef}
+              style={{ display: 'none' }}
+              className="items-center gap-0.5 font-bold ml-auto text-amber-400"
+            >
+              <Zap className="w-3 h-3" />
+              <span ref={boostLabelRef}>DRS BOOST</span>
+            </span>
+          </div>
         </div>
       </div>
     </div>

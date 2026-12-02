@@ -7,11 +7,8 @@ export interface LandmarkItem {
   subtitle: string;
   zone: string;
   category: LandmarkCategory;
-  /** Dedicated stone pull-off parking bay center [x, z] */
   coords: [number, number];
-  /** Offset from pad coords to building center [dx, dz] */
   buildingOffset: [number, number];
-  /** Offset from pad coords to 3D in-world billboard [dx, dz] */
   billboardOffset: [number, number];
   accentColor: string;
   techStack: string[];
@@ -26,6 +23,7 @@ export interface TimelineMilestone {
   id: string;
   x: number;
   z: number;
+  lane: string;
   title: string;
   tag: string;
   detail: string;
@@ -37,8 +35,104 @@ export interface TrophyDef {
   label: string;
   x: number;
   z: number;
-  hintY?: number; // Override Y for overpass/bridges
+  hintY?: number;
 }
+
+export type AchievementId =
+  | 'lights-out'
+  | 'tifosi-swap'
+  | 'overpass-flyer'
+  | 'splash-zone'
+  | 'purple-lap'
+  | 'speed-demon'
+  | 'time-traveler'
+  | 'strike-master'
+  | 'domino-architect'
+  | 'campus-ace'
+  | 'storm-chaser'
+  | 'grand-champion';
+
+export interface AchievementDef {
+  id: AchievementId;
+  title: string;
+  description: string;
+  accentColor: string;
+}
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  {
+    id: 'lights-out',
+    title: 'Lights Out!',
+    description: 'Smash through the VIJAY launch blocks on the Pulivendula grid.',
+    accentColor: '#EF4444',
+  },
+  {
+    id: 'tifosi-swap',
+    title: 'Tifosi Swap',
+    description: 'Swap between the Ducati L-Twin and Lotus/Scuderia F1 V8.',
+    accentColor: '#D4AF37',
+  },
+  {
+    id: 'overpass-flyer',
+    title: 'Overpass Flyer',
+    description: 'Drive across the Grand Circuit Figure-8 Overpass Flyover.',
+    accentColor: '#F97316',
+  },
+  {
+    id: 'splash-zone',
+    title: 'Splash Zone',
+    description: 'Wade directly through a shimmering turquoise lagoon.',
+    accentColor: '#06B6D4',
+  },
+  {
+    id: 'purple-lap',
+    title: 'Purple Lap',
+    description: 'Complete a timed lap across all 3 sectors of the F1 circuit.',
+    accentColor: '#A855F7',
+  },
+  {
+    id: 'speed-demon',
+    title: 'Speed Demon',
+    description: 'Break 175 KM/H through the NH-44 F1 Speed Trap.',
+    accentColor: '#E10600',
+  },
+  {
+    id: 'time-traveler',
+    title: 'Time Traveler',
+    description: 'Drive the entire Glowing Journey Timeline Boulevard.',
+    accentColor: '#38BDF8',
+  },
+  {
+    id: 'strike-master',
+    title: 'Strike Master',
+    description: 'Knock down pins at the SE Bowling Alley plaza.',
+    accentColor: '#FB7185',
+  },
+  {
+    id: 'domino-architect',
+    title: 'Domino Architect',
+    description: 'Topple the 18-tile curved Domino Chain in the SE Plaza.',
+    accentColor: '#F59E0B',
+  },
+  {
+    id: 'campus-ace',
+    title: 'Campus Ace',
+    description: 'Score a point on the NIIT University Volleyball Court.',
+    accentColor: '#22C55E',
+  },
+  {
+    id: 'storm-chaser',
+    title: 'Storm Chaser',
+    description: 'Experience both Dawn Rooster Call and Night Thunderstorm.',
+    accentColor: '#6366F1',
+  },
+  {
+    id: 'grand-champion',
+    title: 'Grand Champion',
+    description: 'Collect all 8 Golden Cups to unlock Lotus Black & Gold Livery.',
+    accentColor: '#FACC15',
+  },
+];
 
 export interface OwnerProfile {
   fullName: string;
@@ -75,17 +169,18 @@ export const OWNER_PROFILE: OwnerProfile = {
   ],
 };
 
+// V6 Asymmetric 260x260 Layout: Left (-115..+5) F1 Circuit | Right (+10..+115) Explorer Sanctuary
 export const LANDMARKS: LandmarkItem[] = [
   {
     id: 'f1-strategy',
     title: 'F1 MCTS Pit-Wall Strategy Engine & GP AI',
     shortLabel: 'F1 Strategy',
     subtitle: 'Monte Carlo Tree Search & Real-Time Telemetry Voice Race Engineer',
-    zone: 'Center Pit Lane',
+    zone: 'F1 Pit Straight',
     category: 'project',
-    coords: [12, 20],
-    buildingOffset: [9.5, -4],
-    billboardOffset: [2.5, 6.2],
+    coords: [-4, 24],
+    buildingOffset: [10, -4],
+    billboardOffset: [3.2, 6.4],
     accentColor: '#E10600',
     techStack: ['Python', 'FastF1', 'MCTS', 'WebSockets', 'F1 24 Telemetry', 'Voice AI'],
     metrics: ['MCTS Pit-Window Rollouts', 'Live UDP Telemetry', 'Voice AI "GP"'],
@@ -97,18 +192,18 @@ export const LANDMARKS: LandmarkItem[] = [
       'Integrates "GP", an interactive voice race engineer delivering crisp strategic radio calls directly during stints.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Copy Vijay, box into the East Pit Bay to inspect the F1 MCTS Strategy Engine.',
+    gpRadioLine: 'GP: Copy Vijay, box into the Pit Straight bay to inspect the F1 MCTS Strategy Engine.',
   },
   {
     id: 'hospital-ml',
     title: 'Hospital Readmission Prediction & Fairness ML',
     shortLabel: 'Med-Lab ML',
     subtitle: 'Clinical Readmission Risk Modeling & Subgroup Fairness Auditing',
-    zone: 'Center-West Med-Lab',
+    zone: 'NE Innovation Ridge',
     category: 'project',
-    coords: [-16, -4],
-    buildingOffset: [0, -9.0],
-    billboardOffset: [5.5, 4.2],
+    coords: [58, -50],
+    buildingOffset: [-6, -9.5],
+    billboardOffset: [-5.5, 5.2],
     accentColor: '#14B8A6',
     techStack: [
       'Python',
@@ -127,18 +222,18 @@ export const LANDMARKS: LandmarkItem[] = [
       'Surfaced transparent feature attributions so healthcare practitioners can trace high-risk readmission drivers.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Entering Center-West Med-Lab — clinical fairness metrics look clean and balanced.',
+    gpRadioLine: 'GP: Entering the NE Innovation Med-Lab — clinical fairness metrics look clean and balanced.',
   },
   {
     id: 'genai-rag',
     title: 'GenAI University Knowledge Assistant',
     shortLabel: 'GenAI RAG',
     subtitle: 'Production Microservice RAG Engine with PII Scrubbing & CI/CD',
-    zone: 'West Knowledge Dome',
+    zone: 'NE Innovation Ridge',
     category: 'project',
-    coords: [-64, -10],
-    buildingOffset: [0, -9.5],
-    billboardOffset: [-7.5, 4.2],
+    coords: [86, -44],
+    buildingOffset: [9.5, -5.0],
+    billboardOffset: [3.2, 6.2],
     accentColor: '#06B6D4',
     techStack: [
       'Gemini API',
@@ -160,18 +255,18 @@ export const LANDMARKS: LandmarkItem[] = [
       'Packaged with Docker and verified by 18 automated tests running inside a Jenkins CI/CD pipeline.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Arrived at the West Knowledge Dome — drive over the 5x5 Neural Matrix nearby!',
+    gpRadioLine: 'GP: Arrived at the GenAI Knowledge Dome — ChromaDB & Gemini microservices spinning cleanly.',
   },
   {
     id: 'youtube-agents',
     title: 'Multi-Agent YouTube Content Studio',
     shortLabel: 'YT Agents',
     subtitle: 'Cyclic LangGraph Multi-Agent Scriptwriting & Production Workflow',
-    zone: 'North-West Studio',
+    zone: 'NE Ridge Broadcast',
     category: 'project',
-    coords: [-62, -56],
-    buildingOffset: [-4.0, -9.0],
-    billboardOffset: [6.2, 4.2],
+    coords: [72, -62],
+    buildingOffset: [6.0, -9.5],
+    billboardOffset: [-6.5, 4.5],
     accentColor: '#EF4444',
     techStack: ['LangGraph', 'Pydantic v2', 'FastAPI', 'SQLite', 'React 19'],
     metrics: ['Cyclic LangGraph', 'Pydantic v2 Schemas', 'SQLite Persistence'],
@@ -183,18 +278,18 @@ export const LANDMARKS: LandmarkItem[] = [
       'Delivers an interactive React 19 studio interface to review agent revisions and finalize video scripts.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Inside the North-West F1 Infield Studio — LangGraph production agents are cycling.',
+    gpRadioLine: 'GP: NE Ridge Broadcast Studio ahead — LangGraph production agents are cycling.',
   },
   {
     id: 'ionic-pulse',
     title: 'Ionic Pulse UHNI Wealth MIS & Reconciliation Suite',
     shortLabel: 'Ionic Pulse',
     subtitle: 'Automated Multi-Custodian Portfolio Reconciliation & Power BI Suite',
-    zone: 'East Financial District',
+    zone: 'East Lagoon Tech Island',
     category: 'project',
-    coords: [82, -26],
-    buildingOffset: [9.5, -6.5],
-    billboardOffset: [3.0, 5.8],
+    coords: [86, -4],
+    buildingOffset: [10.0, -5.0],
+    billboardOffset: [3.2, 6.2],
     accentColor: '#3B82F6',
     techStack: ['Python', 'MySQL', 'Power BI', 'DAX', 'Excel Power Query'],
     metrics: ['UHNI Wealth MIS', 'Automated Reconciliation', 'DAX Executive KPIs'],
@@ -206,18 +301,18 @@ export const LANDMARKS: LandmarkItem[] = [
       'Eliminates manual spreadsheet friction with repeatable Excel Power Query ETL templates.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Pull into the Ionic Pulse bay to inspect the UHNI Wealth MIS & Reconciliation Suite.',
+    gpRadioLine: 'GP: Pull into the Ionic Pulse Tower bay on the East Tech Island!',
   },
   {
     id: 'hoshitha-boutique',
     title: 'Hoshitha Boutique (Full-Stack MERN)',
     shortLabel: 'Boutique MERN',
     subtitle: 'End-to-End MERN E-Commerce Platform Deployed on Vercel + Render',
-    zone: 'North-East Market',
+    zone: 'East Lagoon Tech Island',
     category: 'project',
-    coords: [72, -62],
-    buildingOffset: [9.0, -6.0],
-    billboardOffset: [3.0, 5.8],
+    coords: [98, 22],
+    buildingOffset: [9.5, -4.5],
+    billboardOffset: [2.8, 6.2],
     accentColor: '#F43F5E',
     techStack: ['React', 'Vite', 'Tailwind CSS', 'Node.js', 'Express', 'MongoDB', 'bcrypt'],
     metrics: ['Vercel + Render Live', 'bcrypt Auth', 'Full-Stack MERN'],
@@ -229,18 +324,18 @@ export const LANDMARKS: LandmarkItem[] = [
       'Deployed full-stack production pipelines seamlessly across Vercel (frontend) and Render (API).',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: North-East Market sector — Hoshitha Boutique MERN stack is live in production.',
+    gpRadioLine: 'GP: Hoshitha Boutique storefront — React + MongoDB live right beside the 5x5 Neural Floor.',
   },
   {
     id: 'tiffin-skills',
     title: 'South Indian Tiffin Stall — Technical Stack',
     shortLabel: 'Tiffin Skills',
     subtitle: 'Full Engineering Menu: Data Science, AI Agents & Full-Stack Web',
-    zone: 'South Pulivendula Courtyard',
+    zone: 'Pulivendula South Courtyard',
     category: 'hub',
-    coords: [14, 84],
-    buildingOffset: [-9.0, 0],
-    billboardOffset: [6.5, 2.0],
+    coords: [40, 84],
+    buildingOffset: [10.0, -2.0],
+    billboardOffset: [-2.0, 6.4],
     accentColor: '#F59E0B',
     techStack: [
       'Python',
@@ -277,11 +372,11 @@ export const LANDMARKS: LandmarkItem[] = [
     title: 'NH-44 Highway Dhaba — Research & Certifications',
     shortLabel: 'Dhaba Certs',
     subtitle: 'IEEE Deep Learning Cryptanalysis Paper, Certs & 200k+ Row Analytics',
-    zone: 'West Coastal Bluff',
+    zone: 'SE Fun & Culture Peninsula',
     category: 'hub',
-    coords: [-94, 42],
-    buildingOffset: [-8.5, -3.5],
-    billboardOffset: [-2.5, 6.2],
+    coords: [62, 56],
+    buildingOffset: [-9.5, -3.5],
+    billboardOffset: [-3.0, 6.2],
     accentColor: '#EA580C',
     techStack: [
       'IEEE Co-Author',
@@ -303,14 +398,14 @@ export const LANDMARKS: LandmarkItem[] = [
   },
   {
     id: 'coffee-leadership',
-    title: 'Filter Coffee Stand — Campus Leadership',
+    title: 'Filter Coffee Pavilion — Campus Leadership',
     shortLabel: 'Leadership',
     subtitle: 'Governance, Athletics & Operations Leadership at NIIT University',
-    zone: 'East-South Kiosk',
+    zone: 'SE Fun & Culture Peninsula',
     category: 'hub',
-    coords: [86, 46],
-    buildingOffset: [9.0, -4.0],
-    billboardOffset: [2.5, 6.2],
+    coords: [92, 56],
+    buildingOffset: [9.5, -3.5],
+    billboardOffset: [2.8, 6.2],
     accentColor: '#D97706',
     techStack: [
       'Election Head',
@@ -328,38 +423,40 @@ export const LANDMARKS: LandmarkItem[] = [
       'Operations Core for siNUsoid Tech Fest & Lead Volunteer at NU Cenesta — orchestrated multi-day event execution.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Fresh filter coffee on the East-South bend — check out Vijay’s leadership telemetry.',
+    gpRadioLine: 'GP: Fresh filter coffee on the SE Peninsula — check out Vijay’s leadership telemetry.',
   },
   {
     id: 'niit-arch',
     title: 'NIIT University Neemrana — Resume & Contact',
     shortLabel: 'NIIT & CV',
     subtitle: 'B.Tech CSE (Data Science) · Connect, Download CV & Play Volleyball',
-    zone: 'Aravalli Campus Plaza',
+    zone: 'North-Center Summit Plaza',
     category: 'finale',
-    coords: [16, -70],
-    buildingOffset: [10.0, -10.0],
-    billboardOffset: [-6.0, 4.0],
+    coords: [22, -74],
+    buildingOffset: [4.0, -12.0],
+    billboardOffset: [-7.5, 4.0],
     accentColor: '#22C55E',
     techStack: ['Data Science', 'Data Analytics', 'AI/ML Engineering', 'Full-Stack MERN'],
     metrics: ['NIIT University', 'AP 04 → Rajasthan', 'Open for Roles'],
     summary:
-      'Checkered flag at NIIT University, Neemrana! Connect with Vijay for Data Science, Data Analytics, AI/ML Engineering, or Full-Stack MERN roles, switch to the printable 2D CV, or smash the voxel volleyball beside the river.',
+      'Checkered flag at NIIT University, Neemrana! Connect with Vijay for Data Science, Data Analytics, AI/ML Engineering, or Full-Stack MERN roles, switch to the printable 2D CV, or smash the volleyball beside the summit plaza.',
     highlights: [
       'B.Tech CSE (Data Science) at NIIT University, Neemrana, Rajasthan — originally from Pulivendula, Andhra Pradesh.',
       'Targeting high-ownership Data Science, Data Analytics, AI/ML Engineering, and Full-Stack MERN engineering roles.',
-      'Drive onto the adjacent Voxel Volleyball Court beside the campus plaza to rally balls over the net!',
+      'Drive onto the adjacent Volleyball Court beside the campus arch to rally balls over the net!',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
     gpRadioLine: 'GP: Checkered flag at NIIT University Neemrana! Open the finale drawer or hit the volleyball court.',
   },
 ];
 
+// 3-Lane Luminous Journey Timeline Boulevard ([+30, +48] -> [+30, -14])
 export const TIMELINE_MILESTONES: TimelineMilestone[] = [
   {
     id: 'tl-roots',
-    x: 34,
-    z: 50,
+    x: 30,
+    z: 48,
+    lane: 'ROOTS & EDUCATION',
     title: 'PULIVENDULA, AP — ROOTS',
     tag: 'ORIGIN · AP 04',
     detail: 'Hometown foundation in Andhra Pradesh',
@@ -367,60 +464,66 @@ export const TIMELINE_MILESTONES: TimelineMilestone[] = [
   },
   {
     id: 'tl-niit',
-    x: 34,
-    z: 40,
+    x: 30,
+    z: 36,
+    lane: 'ROOTS & EDUCATION',
     title: 'NIIT UNIVERSITY — B.TECH CSE (DATA SCIENCE)',
     tag: 'EDUCATION',
-    detail: 'Neemrana, Rajasthan · Analytics, ML & Systems',
+    detail: 'Neemrana, Rajasthan · ML Fairness, Big Data & Systems',
     accentColor: '#06B6D4',
   },
   {
     id: 'tl-ieee',
-    x: 34,
-    z: 30,
-    title: 'IEEE CONFERENCE PAPER — DEEP LEARNING CRYPTANALYSIS',
+    x: 30,
+    z: 24,
+    lane: 'AI & DATA ENGINEERING',
+    title: 'IEEE CONFERENCE PAPER — DL CRYPTANALYSIS',
     tag: 'RESEARCH',
-    detail: 'Neural cryptanalysis on S-DES, S-AES & S-SPECK',
+    detail: 'Neural cryptanalysis benchmarked on S-DES, S-AES & S-SPECK',
     accentColor: '#3B82F6',
   },
   {
+    id: 'tl-ai',
+    x: 30,
+    z: 12,
+    lane: 'AI & DATA ENGINEERING',
+    title: 'GENAI RAG · LANGGRAPH · IONIC PULSE',
+    tag: 'SYSTEMS & AI',
+    detail: 'Production multi-agent pipelines, UHNI BI & CI/CD',
+    accentColor: '#14B8A6',
+  },
+  {
     id: 'tl-leadership',
-    x: 34,
-    z: 20,
+    x: 30,
+    z: 0,
+    lane: 'LEADERSHIP & RACING DNA',
     title: 'ELC ELECTION HEAD & VOLLEYBALL CAPTAIN',
     tag: 'LEADERSHIP',
-    detail: 'Student governance & inter-university athletics',
+    detail: 'Campus governance, athletics & siNUsoid Ops Core',
     accentColor: '#F43F5E',
   },
   {
-    id: 'tl-sinusoid',
-    x: 34,
-    z: 10,
-    title: 'SI-NUSOID TECH FEST OPERATIONS CORE',
-    tag: 'OPERATIONS',
-    detail: 'Large-scale fest logistics & NU Cenesta Lead',
-    accentColor: '#EC4899',
-  },
-  {
     id: 'tl-2026',
-    x: 34,
-    z: 0,
-    title: 'DATA SCIENCE · AI/ML · FULL-STACK 2026',
-    tag: 'TARGET ROLES',
-    detail: 'Ready for high-ownership engineering teams',
+    x: 30,
+    z: -12,
+    lane: 'LEADERSHIP & RACING DNA',
+    title: 'F1 MCTS STRATEGY ENGINE · TARGET ROLES',
+    tag: 'RACING DNA',
+    detail: 'Open for Data Science, AI/ML & Full-Stack MERN',
     accentColor: '#22C55E',
   },
 ];
 
+// 8 Hidden Golden Trophies across the Asymmetric 260x260 World -> Unlocks Lotus Black & Gold Livery
 export const CHAMPIONSHIP_TROPHIES: TrophyDef[] = [
-  { id: 0, label: 'Overpass Apex Cup', x: -44, z: -34, hintY: 4.38 },
-  { id: 1, label: 'SW Oasis Cove Trophy', x: -64, z: 48 },
-  { id: 2, label: 'Cable Bridge Crest Trophy', x: 26, z: -24, hintY: 1.48 },
-  { id: 3, label: 'Timber Bridge Crest Trophy', x: 70, z: -4, hintY: 1.38 },
-  { id: 4, label: 'SE Coconut Lagoon Cup', x: 52, z: 54 },
-  { id: 5, label: 'Bowling Strike Trophy', x: 64, z: 22 },
-  { id: 6, label: 'Lookout Jump Trophy', x: -84, z: 10 },
-  { id: 7, label: 'NIIT Convocation Cup', x: 26, z: -74 },
+  { id: 0, label: 'Overpass Flyover Cup', x: -56, z: -28, hintY: 3.9 },
+  { id: 1, label: 'NW Infield Lagoon Trophy', x: -78, z: -56 },
+  { id: 2, label: 'SW Oasis Lagoon Cup', x: -40, z: 38 },
+  { id: 3, label: 'Timeline North Bridge Trophy', x: 30, z: -32, hintY: 1.5 },
+  { id: 4, label: 'East Timber Bridge Trophy', x: 76, z: 32, hintY: 1.4 },
+  { id: 5, label: 'Central River Lagoon Cup', x: 56, z: 14 },
+  { id: 6, label: 'SE Bowling Strike Trophy', x: 84, z: 54 },
+  { id: 7, label: 'NIIT Convocation Cup', x: 32, z: -84 },
 ];
 
 export const SKILLS_GROUPS = [
@@ -442,12 +545,15 @@ export const SKILLS_GROUPS = [
   },
 ];
 
-export const PIT_SWAP_COORDS: [number, number] = [11, 34];
-export const SPEED_TRAP_COORDS: [number, number] = [2, 24];
-export const START_FINISH_COORDS: [number, number] = [2, 58];
-export const LAUNCH_GANTRY_COORDS: [number, number] = [2, 62];
-export const SPAWN_COORDS: [number, number, number] = [2, 0.95, 70];
-export const NEURAL_MATRIX_CENTER: [number, number] = [-64, 2.0];
-export const VOLLEYBALL_CENTER: [number, number] = [48, -70];
-export const BOWLING_CENTER: [number, number] = [56, 30];
-export const DOMINO_CENTER: [number, number] = [56, 42];
+// Exact V6 Hero Coordinates
+export const SPAWN_COORDS: [number, number, number] = [16, 0.95, 82];
+export const LAUNCH_GANTRY_COORDS: [number, number] = [16, 74];
+export const VIJAY_LETTERS_COORDS: [number, number] = [16, 67];
+export const START_FINISH_COORDS: [number, number] = [-14, 46];
+export const SPEED_TRAP_COORDS: [number, number] = [-14, 14];
+export const PIT_SWAP_COORDS: [number, number] = [-24, 24];
+export const DRIFT_SKIDPAD_CENTER: [number, number] = [-78, 18];
+export const BOWLING_CENTER: [number, number] = [76, 62];
+export const DOMINO_CENTER: [number, number] = [76, 74];
+export const NEURAL_MATRIX_CENTER: [number, number] = [88, 14];
+export const VOLLEYBALL_CENTER: [number, number] = [44, -82];

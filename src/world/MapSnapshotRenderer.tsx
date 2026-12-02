@@ -6,12 +6,11 @@ import { useWorldStore } from '../store/useWorldStore';
 
 const SNAPSHOT_SIZE = 1536;
 
-// Precompute accurate linear-to-sRGB lookup table with gentle highlight roll-off
+// Precompute accurate linear-to-sRGB lookup table with soft highlight roll-off
 const LINEAR_TO_SRGB_LUT = (() => {
   const lut = new Uint8ClampedArray(256);
   for (let i = 0; i < 256; i++) {
     const lin = i / 255;
-    // Soft highlight shoulder matching ACES feel without darkening shadows
     const mapped = (lin * 1.12) / (1 + lin * 0.14);
     const srgb =
       mapped <= 0.0031308
@@ -48,7 +47,7 @@ export function MapSnapshotRenderer() {
 
   useEffect(() => {
     let cancelled = false;
-    const delay = timeOfDay === 'day' ? 450 : 300;
+    const delay = timeOfDay === 'afternoon' ? 450 : 300;
     const progressTimer = window.setTimeout(() => {
       if (!cancelled) setLoadProgress(78);
     }, 180);
@@ -63,15 +62,14 @@ export function MapSnapshotRenderer() {
         MAP_EXTENT,
         -MAP_EXTENT,
         10,
-        340,
+        360,
       );
-      orthoCam.position.set(0, 190, 0);
+      orthoCam.position.set(0, 210, 0);
       orthoCam.up.set(0, 0, -1); // -Z (North) -> Screen Up, +X (East) -> Screen Right
       orthoCam.lookAt(0, 0, 0);
       orthoCam.updateMatrixWorld();
       orthoCam.updateProjectionMatrix();
 
-      // Hide transient elements (player vehicle, clouds, driving FX, air motes, preloader confetti)
       const hiddenNames = [
         'player-vehicle-root',
         'voxel-clouds',
@@ -88,7 +86,6 @@ export function MapSnapshotRenderer() {
         }
       }
 
-      // Avoid clipping shadows inside the tight player-following shadow frustum
       const restoredLights: { light: THREE.DirectionalLight; cast: boolean }[] = [];
       scene.traverse((child) => {
         if (child instanceof THREE.DirectionalLight && child.castShadow) {
@@ -106,7 +103,6 @@ export function MapSnapshotRenderer() {
       gl.render(scene, orthoCam);
       gl.setRenderTarget(prevTarget);
 
-      // Restore live state immediately
       scene.fog = prevFog;
       restoredVis.forEach(({ obj, vis }) => {
         obj.visible = vis;

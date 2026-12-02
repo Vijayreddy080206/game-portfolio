@@ -2,8 +2,13 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
-import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL } from '../../engine/voxelBuilder';
-import { SPEED_TRAP_COORDS } from '../../data/journeyData';
+import {
+  buildBeveledBoxGeo,
+  mergeColoredGeometries,
+  STYLIZED_LOWPOLY_MATERIAL,
+  type ColoredGeometryPart,
+} from '../../engine/voxelBuilder';
+import { SPEED_TRAP_COORDS, VIJAY_LETTERS_COORDS } from '../../data/journeyData';
 import { useWorldStore } from '../../store/useWorldStore';
 import { soundEngine } from '../../engine/SoundEngine';
 import { shockwaveState } from '../../engine/inputState';
@@ -77,18 +82,26 @@ const STATIC_OBSTACLE_USER_DATA = { isStaticObstacle: true };
 export function SmashableToys() {
   const resetNonce = useWorldStore((s) => s.resetNonce);
   const bestSpeedKmh = useWorldStore((s) => s.bestSpeedKmh);
+  const unlockAchievement = useWorldStore((s) => s.unlockAchievement);
   const cubeBodyRefs = useRef<Map<string, RapierRigidBody>>(new Map());
   const coneBodyRefs = useRef<Map<number, RapierRigidBody>>(new Map());
   const crateBodyRefs = useRef<Map<number, RapierRigidBody>>(new Map());
   const wokenLettersRef = useRef<Set<number>>(new Set());
   const lastShockNonceRef = useRef(shockwaveState.nonce);
 
-  // V I J A Y placed at [2, 50] cleanly between Launch Gate (z=62) / Start-Finish (z=58) and Boost Strip (z=38)
+  // V I J A Y sculpted physics letters centered across [16, 67] directly ahead of Spawn Gantry [16, 74]
   const letterCubes = useMemo<CubeDef[]>(() => {
     const cubes: CubeDef[] = [];
-    const cubeSize = 0.6;
-    const step = 0.65;
-    let cursorX = -5.4;
+    const cubeSize = 0.58;
+    const step = 0.64;
+    const letterGap = 1.05;
+    let totalW = 0;
+    LETTER_GRIDS.forEach((l, i) => {
+      totalW += (l.rows[0].length - 1) * step;
+      if (i < LETTER_GRIDS.length - 1) totalW += letterGap;
+    });
+
+    let cursorX = VIJAY_LETTERS_COORDS[0] - totalW * 0.5;
 
     LETTER_GRIDS.forEach((letter, lIdx) => {
       const cols = letter.rows[0].length;
@@ -98,7 +111,7 @@ export function SmashableToys() {
           if (letter.rows[r][c] === '#') {
             const x = cursorX + c * step;
             const y = (rows - 1 - r) * step + cubeSize * 0.5 + 0.02;
-            const z = 50;
+            const z = VIJAY_LETTERS_COORDS[1];
             cubes.push({
               id: `${lIdx}-${r}-${c}`,
               letterIdx: lIdx,
@@ -109,7 +122,7 @@ export function SmashableToys() {
           }
         }
       }
-      cursorX += cols * step + 1.15;
+      cursorX += (cols - 1) * step + letterGap;
     });
     return cubes;
   }, []);
@@ -117,6 +130,7 @@ export function SmashableToys() {
   const wakeLetter = (letterIdx: number) => {
     if (wokenLettersRef.current.has(letterIdx)) return;
     wokenLettersRef.current.add(letterIdx);
+    unlockAchievement('lights-out');
     letterCubes.forEach((cube) => {
       if (cube.letterIdx === letterIdx) {
         const rb = cubeBodyRefs.current.get(cube.id);
@@ -128,38 +142,36 @@ export function SmashableToys() {
     });
   };
 
-  // Knockable cones along clean curved V5 road shoulders
+  // Tapered knockable cones cleanly placed along V6 road shoulders
   const conePositions = useMemo<[number, number, number][]>(
     () => [
-      [-2.2, 0.5, 60],
-      [6.2, 0.5, 60],
-      [-2.2, 0.5, 34],
-      [6.2, 0.5, 34],
-      [-2.2, 0.5, 19],
-      [6.2, 0.5, 19],
-      [-48.0, 0.5, 14],
-      [-48.0, 0.5, -14],
-      [-40.2, 0.5, -14],
-      [-40.2, 0.5, -52],
-      [29.8, 0.5, 42],
-      [38.2, 0.5, 42],
-      [66.2, 0.5, 10],
-      [73.8, 0.5, 10],
-      [16.0, 0.5, -52],
-      [24.0, 0.5, -52],
+      [-21.2, 0.5, 52],
+      [-6.8, 0.5, 52],
+      [-21.2, 0.5, 16],
+      [-6.8, 0.5, 16],
+      [-63.5, 0.5, -14],
+      [-48.5, 0.5, -14],
+      [-63.5, 0.5, -52],
+      [-48.5, 0.5, -52],
+      [23.8, 0.5, 42],
+      [36.2, 0.5, 42],
+      [69.5, 0.5, 16],
+      [82.5, 0.5, 16],
+      [20.5, 0.5, -54],
+      [33.5, 0.5, -54],
     ],
     [],
   );
 
-  // Stacked wooden crates in open meadows near SW oasis & NW chicane
+  // Stacked beveled crates near Circuit Infield corners
   const cratePositions = useMemo<[number, number, number][]>(
     () => [
-      [-34, 0.4, 34],
-      [-33.1, 0.4, 34],
-      [-32.2, 0.4, 34],
-      [-33.55, 1.2, 34],
-      [-32.65, 1.2, 34],
-      [-33.1, 2.0, 34],
+      [-32, 0.4, 34],
+      [-31.1, 0.4, 34],
+      [-30.2, 0.4, 34],
+      [-31.55, 1.2, 34],
+      [-30.65, 1.2, 34],
+      [-31.1, 2.0, 34],
       [-32, 0.4, -56],
       [-31.1, 0.4, -56],
       [-30.2, 0.4, -56],
@@ -170,36 +182,43 @@ export function SmashableToys() {
     [],
   );
 
-  const { coneGeo, crateGeo, gantryGeo } = useMemo(() => {
-    const cnGeo = buildVoxelGeometry([
-      { x: 0, y: -0.38, z: 0, w: 0.62, h: 0.14, d: 0.62, color: '#EA580C' },
-      { x: 0, y: -0.15, z: 0, w: 0.44, h: 0.32, d: 0.44, color: '#F97316' },
-      { x: 0, y: 0.11, z: 0, w: 0.34, h: 0.2, d: 0.34, color: '#F8FAFC' },
-      { x: 0, y: 0.32, z: 0, w: 0.22, h: 0.24, d: 0.22, color: '#EA580C' },
+  const { letterGeo, coneGeo, crateGeo, gantryGeo } = useMemo(() => {
+    const ltGeo = buildBeveledBoxGeo(0.58, 0.58, 0.58, 0.06, 1);
+
+    const cnGeo = mergeColoredGeometries([
+      { geo: buildBeveledBoxGeo(0.62, 0.14, 0.62, 0.04, 1), color: '#EA580C', y: -0.38 },
+      { geo: new THREE.CylinderGeometry(0.11, 0.26, 0.72, 10), color: '#F97316', y: 0.04 },
+      { geo: new THREE.CylinderGeometry(0.14, 0.19, 0.18, 10), color: '#F8FAFC', y: 0.08 },
     ]);
 
-    const crGeo = buildVoxelGeometry([
-      { x: 0, y: 0, z: 0, w: 0.78, h: 0.78, d: 0.78, color: '#C28246' },
-      { x: 0, y: 0, z: 0, w: 0.81, h: 0.14, d: 0.81, color: '#8F5A2B' },
+    const crGeo = mergeColoredGeometries([
+      { geo: buildBeveledBoxGeo(0.78, 0.78, 0.78, 0.05, 1), color: '#C28246' },
+      { geo: buildBeveledBoxGeo(0.81, 0.14, 0.81, 0.02, 1), color: '#8F5A2B' },
     ]);
 
-    const gGeo = buildVoxelGeometry([
-      { x: -5.6, y: 2.8, z: 0, w: 0.8, h: 5.6, d: 0.8, color: '#1E1E24' },
-      { x: 5.6, y: 2.8, z: 0, w: 0.8, h: 5.6, d: 0.8, color: '#1E1E24' },
-      { x: -5.6, y: 0.45, z: 0, w: 1.15, h: 0.9, d: 1.15, color: '#E10600' },
-      { x: 5.6, y: 0.45, z: 0, w: 1.15, h: 0.9, d: 1.15, color: '#E10600' },
-      { x: 0, y: 4.15, z: 0, w: 12.0, h: 0.95, d: 0.9, color: '#18181B' },
-      { x: -3.6, y: 4.88, z: 0, w: 0.35, h: 0.55, d: 0.55, color: '#334155' },
-      { x: 3.6, y: 4.88, z: 0, w: 0.35, h: 0.55, d: 0.55, color: '#334155' },
-      { x: 0, y: 5.55, z: 0, w: 12.0, h: 0.85, d: 0.9, color: '#1E1E24' },
-      { x: -4.0, y: 6.1, z: 0, w: 1.6, h: 0.25, d: 0.96, color: '#E10600' },
-      { x: -2.0, y: 6.1, z: 0, w: 1.6, h: 0.25, d: 0.96, color: '#F8FAFC' },
-      { x: 0, y: 6.1, z: 0, w: 1.6, h: 0.25, d: 0.96, color: '#E10600' },
-      { x: 2.0, y: 6.1, z: 0, w: 1.6, h: 0.25, d: 0.96, color: '#F8FAFC' },
-      { x: 4.0, y: 6.1, z: 0, w: 1.6, h: 0.25, d: 0.96, color: '#E10600' },
-    ]);
+    // Wide Speed Trap Gate spanning 14.5m Pit Straight (pillars at +-7.8m)
+    const gParts: ColoredGeometryPart[] = [
+      { geo: new THREE.CylinderGeometry(0.35, 0.42, 5.6, 8), color: '#1E1E24', x: -7.8, y: 2.8 },
+      { geo: new THREE.CylinderGeometry(0.35, 0.42, 5.6, 8), color: '#1E1E24', x: 7.8, y: 2.8 },
+      { geo: buildBeveledBoxGeo(1.15, 0.9, 1.15, 0.08, 2), color: '#E10600', x: -7.8, y: 0.45 },
+      { geo: buildBeveledBoxGeo(1.15, 0.9, 1.15, 0.08, 2), color: '#E10600', x: 7.8, y: 0.45 },
+      { geo: buildBeveledBoxGeo(16.4, 0.95, 0.9, 0.08, 2), color: '#18181B', y: 4.15 },
+      { geo: new THREE.CylinderGeometry(0.18, 0.18, 0.55, 8), color: '#334155', x: -3.6, y: 4.88 },
+      { geo: new THREE.CylinderGeometry(0.18, 0.18, 0.55, 8), color: '#334155', x: 3.6, y: 4.88 },
+      { geo: buildBeveledBoxGeo(16.4, 0.85, 0.9, 0.08, 2), color: '#1E1E24', y: 5.55 },
+      { geo: buildBeveledBoxGeo(1.6, 0.25, 0.96, 0.04, 1), color: '#E10600', x: -4.0, y: 6.1 },
+      { geo: buildBeveledBoxGeo(1.6, 0.25, 0.96, 0.04, 1), color: '#F8FAFC', x: -2.0, y: 6.1 },
+      { geo: buildBeveledBoxGeo(1.6, 0.25, 0.96, 0.04, 1), color: '#E10600', x: 0, y: 6.1 },
+      { geo: buildBeveledBoxGeo(1.6, 0.25, 0.96, 0.04, 1), color: '#F8FAFC', x: 2.0, y: 6.1 },
+      { geo: buildBeveledBoxGeo(1.6, 0.25, 0.96, 0.04, 1), color: '#E10600', x: 4.0, y: 6.1 },
+    ];
 
-    return { coneGeo: cnGeo, crateGeo: crGeo, gantryGeo: gGeo };
+    return {
+      letterGeo: ltGeo,
+      coneGeo: cnGeo,
+      crateGeo: crGeo,
+      gantryGeo: mergeColoredGeometries(gParts),
+    };
   }, []);
 
   const topBannerTex = useMemo(() => createSpeedTrapTopTexture(), []);
@@ -210,12 +229,13 @@ export function SmashableToys() {
 
   useEffect(() => {
     return () => {
+      letterGeo.dispose();
       coneGeo.dispose();
       crateGeo.dispose();
       gantryGeo.dispose();
       topBannerTex.dispose();
     };
-  }, [coneGeo, crateGeo, gantryGeo, topBannerTex]);
+  }, [letterGeo, coneGeo, crateGeo, gantryGeo, topBannerTex]);
 
   useEffect(() => {
     return () => {
@@ -292,7 +312,7 @@ export function SmashableToys() {
 
   return (
     <group>
-      {/* Freestanding 3D Voxel Letters: V I J A Y */}
+      {/* Freestanding Beveled 3D Physics Letters: V I J A Y at [16, 67] */}
       {letterCubes.map((cube) => (
         <RigidBody
           key={cube.id}
@@ -325,14 +345,13 @@ export function SmashableToys() {
             args={[cube.size * 0.5, cube.size * 0.5, cube.size * 0.5]}
             mass={0.25}
           />
-          <mesh castShadow receiveShadow>
-            <boxGeometry args={[cube.size, cube.size, cube.size]} />
-            <meshStandardMaterial color={cube.color} roughness={0.82} metalness={0.05} />
+          <mesh geometry={letterGeo} castShadow receiveShadow>
+            <meshStandardMaterial color={cube.color} roughness={0.76} metalness={0.05} />
           </mesh>
         </RigidBody>
       ))}
 
-      {/* Knockable Traffic Cones */}
+      {/* Knockable Tapered Traffic Cones */}
       {conePositions.map((pos, idx) => (
         <RigidBody
           key={idx}
@@ -352,11 +371,11 @@ export function SmashableToys() {
           }}
         >
           <CuboidCollider args={[0.26, 0.45, 0.26]} mass={0.35} />
-          <mesh geometry={coneGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+          <mesh geometry={coneGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         </RigidBody>
       ))}
 
-      {/* Stacked Wooden Crates */}
+      {/* Stacked Beveled Crates */}
       {cratePositions.map((pos, idx) => (
         <RigidBody
           key={idx}
@@ -376,24 +395,20 @@ export function SmashableToys() {
           }}
         >
           <CuboidCollider args={[0.39, 0.39, 0.39]} mass={0.45} />
-          <mesh geometry={crateGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+          <mesh geometry={crateGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         </RigidBody>
       ))}
 
-      {/* F1 Speed Trap Gate Gantry at [0, 22] */}
+      {/* Wide F1 Speed Trap Gate Gantry at [-14, 14] */}
       <group position={[SPEED_TRAP_COORDS[0], 0, SPEED_TRAP_COORDS[1]]}>
-        <RigidBody
-          type="fixed"
-          colliders={false}
-          userData={STATIC_OBSTACLE_USER_DATA}
-        >
-          <CuboidCollider args={[0.55, 2.8, 0.55]} position={[-5.6, 2.8, 0]} />
-          <CuboidCollider args={[0.55, 2.8, 0.55]} position={[5.6, 2.8, 0]} />
+        <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
+          <CuboidCollider args={[0.55, 2.8, 0.55]} position={[-7.8, 2.8, 0]} />
+          <CuboidCollider args={[0.55, 2.8, 0.55]} position={[7.8, 2.8, 0]} />
         </RigidBody>
-        <mesh geometry={gantryGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+        <mesh geometry={gantryGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
 
         <mesh position={[0, 5.55, 0.47]}>
-          <planeGeometry args={[7.2, 0.78]} />
+          <planeGeometry args={[8.2, 0.78]} />
           <meshStandardMaterial
             map={topBannerTex}
             emissive="#FFFFFF"
@@ -402,7 +417,7 @@ export function SmashableToys() {
           />
         </mesh>
         <mesh position={[0, 5.55, -0.47]} rotation={[0, Math.PI, 0]}>
-          <planeGeometry args={[7.2, 0.78]} />
+          <planeGeometry args={[8.2, 0.78]} />
           <meshStandardMaterial
             map={topBannerTex}
             emissive="#FFFFFF"
@@ -412,7 +427,7 @@ export function SmashableToys() {
         </mesh>
 
         <mesh position={[0, 4.15, 0.47]}>
-          <planeGeometry args={[7.2, 0.88]} />
+          <planeGeometry args={[8.2, 0.88]} />
           <meshStandardMaterial
             map={readoutTex}
             emissive="#FFFFFF"
@@ -421,7 +436,7 @@ export function SmashableToys() {
           />
         </mesh>
         <mesh position={[0, 4.15, -0.47]} rotation={[0, Math.PI, 0]}>
-          <planeGeometry args={[7.2, 0.88]} />
+          <planeGeometry args={[8.2, 0.88]} />
           <meshStandardMaterial
             map={readoutTex}
             emissive="#FFFFFF"

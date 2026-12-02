@@ -4,9 +4,10 @@ import { useFrame } from '@react-three/fiber';
 import {
   confettiBurstState,
   driveInput,
-  liveVehiclePose,
   shockwaveState,
 } from './inputState';
+import { liveTelemetry } from '../store/liveTelemetry';
+import { SPAWN_COORDS } from '../data/journeyData';
 import { WATER_LEVEL, getTerrainHeight } from '../world/islandLayout';
 import { useWorldStore } from '../store/useWorldStore';
 
@@ -88,7 +89,7 @@ export function DrivingEffects() {
   const shockRingRef = useRef<THREE.Mesh>(null);
 
   const skidHeadRef = useRef(0);
-  const lastSkidPosRef = useRef({ x: 2, z: 70 });
+  const lastSkidPosRef = useRef({ x: SPAWN_COORDS[0], z: SPAWN_COORDS[2] });
   const puffAccumRef = useRef(0);
   const puffHeadRef = useRef(0);
   const rippleAccumRef = useRef(0);
@@ -102,37 +103,16 @@ export function DrivingEffects() {
       Array.from({ length: MAX_PUFFS }, () => ({
         active: false,
         x: 0,
-        y: -50,
+        y: -20,
         z: 0,
         vx: 0,
         vy: 0,
         vz: 0,
         age: 0,
-        life: 0.45,
-        size: 0.28,
+        life: 0.5,
+        size: 0.25,
         gravity: 0,
         color: new THREE.Color('#E2E8F0'),
-      })),
-    [],
-  );
-
-  const confetti = useMemo<ConfettiParticle[]>(
-    () =>
-      Array.from({ length: MAX_CONFETTI }, (_, i) => ({
-        active: false,
-        x: 0,
-        y: -50,
-        z: 0,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        rx: 0,
-        ry: 0,
-        vrx: 5,
-        vry: 6,
-        age: 0,
-        life: 2.2,
-        color: new THREE.Color(CONFETTI_PALETTE[i % CONFETTI_PALETTE.length]),
       })),
     [],
   );
@@ -144,8 +124,29 @@ export function DrivingEffects() {
         x: 0,
         z: 0,
         age: 0,
-        life: 0.9,
+        life: 1.0,
         maxScale: 3.2,
+      })),
+    [],
+  );
+
+  const confetti = useMemo<ConfettiParticle[]>(
+    () =>
+      Array.from({ length: MAX_CONFETTI }, (_, i) => ({
+        active: false,
+        x: 0,
+        y: -30,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rx: 0,
+        ry: 0,
+        vrx: 0,
+        vry: 0,
+        age: 0,
+        life: 2.0,
+        color: new THREE.Color(CONFETTI_PALETTE[i % CONFETTI_PALETTE.length]),
       })),
     [],
   );
@@ -257,22 +258,23 @@ export function DrivingEffects() {
       isBoostPadActive,
       isAirborne,
       onOverpass,
+      onBridge,
       inWater,
       surfaceType,
-    } = liveVehiclePose;
+    } = liveTelemetry;
 
     const isLotus = liveryMode === 'lotus';
     const steeringActive = driveInput.left || driveInput.right;
-    const hardTurn = steeringActive && speedKmh > 38;
+    const hardTurn = steeringActive && speedKmh > 48;
     const onOffroad = surfaceType === 'grass';
-    const onBridge = surfaceType === 'bridge' || onOverpass;
+    const elevatedDeck = onBridge || onOverpass;
 
     // 1. Twin Tire Skidmarks / Championship Gold Trail Ring Buffer
     if (
       !isAirborne &&
-      !onBridge &&
+      !elevatedDeck &&
       !inWater &&
-      (isDrifting || hardTurn || ((isBoosting || isLotus) && speedKmh > 12))
+      (isDrifting || hardTurn || ((isBoosting || isLotus) && speedKmh > 18))
     ) {
       const dist = Math.hypot(
         x - lastSkidPosRef.current.x,
@@ -324,8 +326,8 @@ export function DrivingEffects() {
       const rightX = Math.cos(yaw);
       const rightZ = -Math.sin(yaw);
 
-      if (inWater && !isAirborne && speedKmh > 4) {
-        const sprayCount = speedKmh > 35 ? 2 : 1;
+      if (inWater && !isAirborne && speedKmh > 5) {
+        const sprayCount = speedKmh > 40 ? 2 : 1;
         for (let k = 0; k < sprayCount; k++) {
           const sideSign = k === 0 ? -1 : 1;
           const latSpread = vehicleType === 'f1' ? 0.78 * sideSign : (Math.random() - 0.5) * 0.6;
@@ -334,7 +336,7 @@ export function DrivingEffects() {
             WATER_LEVEL + 0.08,
             z + backZ * 0.7 + rightZ * latSpread,
             rightX * sideSign * (1.2 + Math.random() * 1.6) + Math.sin(yaw) * 1.2,
-            1.8 + Math.min(2.4, speedKmh * 0.032) + Math.random() * 0.8,
+            1.8 + Math.min(2.4, speedKmh * 0.025) + Math.random() * 0.8,
             rightZ * sideSign * (1.2 + Math.random() * 1.6) + Math.cos(yaw) * 1.2,
             Math.random() > 0.35 ? _splashWhite : _splashAqua,
             0.22 + Math.random() * 0.14,
@@ -348,19 +350,19 @@ export function DrivingEffects() {
           y - 0.32,
           z + backZ + (Math.random() - 0.5) * 0.6,
           (Math.random() - 0.5) * 1.4,
-          0.9 + Math.random() * 0.8,
+          0.9 + Math.random() * 0.7,
           (Math.random() - 0.5) * 1.4,
-          isLotus ? _lotusGold : _smokeColor,
-          0.34,
+          isLotus ? _lotusGold : onOffroad ? _grassDustColor : _smokeColor,
+          0.32 + Math.random() * 0.16,
           0.52,
         );
-      } else if (!isAirborne && onOffroad && speedKmh > 18) {
+      } else if (!isAirborne && onOffroad && speedKmh > 22) {
         spawnPuff(
           x + backX + (Math.random() - 0.5) * 0.5,
-          y - 0.34,
+          y - 0.32,
           z + backZ + (Math.random() - 0.5) * 0.5,
           (Math.random() - 0.5) * 1.1,
-          0.8 + Math.random() * 0.6,
+          0.7 + Math.random() * 0.5,
           (Math.random() - 0.5) * 1.1,
           _grassDustColor,
           0.26,
@@ -368,38 +370,23 @@ export function DrivingEffects() {
         );
       }
 
-      if ((isBoosting || isBoostPadActive) && speedKmh > 10) {
+      if (isBoosting || isBoostPadActive || (isLotus && speedKmh > 18)) {
         spawnPuff(
-          x + backX * 1.15 + (Math.random() - 0.5) * 0.25,
-          Math.max(y - 0.08, WATER_LEVEL + 0.12),
-          z + backZ * 1.15 + (Math.random() - 0.5) * 0.25,
-          Math.sin(yaw) * 3.4 + (Math.random() - 0.5),
-          0.45,
-          Math.cos(yaw) * 3.4 + (Math.random() - 0.5),
+          x + backX * 1.08 + (Math.random() - 0.5) * 0.25,
+          y - 0.06,
+          z + backZ * 1.08 + (Math.random() - 0.5) * 0.25,
+          Math.sin(yaw) * 2.2,
+          0.25 + Math.random() * 0.35,
+          Math.cos(yaw) * 2.2,
           isLotus
-            ? Math.random() > 0.45
+            ? Math.random() > 0.4
               ? _lotusGold
               : _lotusAmber
-            : isBoostPadActive || Math.random() > 0.45
-              ? _boostCyan
-              : _boostOrange,
-          isBoostPadActive ? 0.32 : 0.25,
-          0.28,
-        );
-      }
-    }
-
-    // 3. Expanding White Water Ripple Rings when inside river or lagoon
-    if (inWater && !isAirborne) {
-      rippleAccumRef.current += dt;
-      const rippleRate = speedKmh > 10 ? 0.14 : 0.42;
-      if (rippleAccumRef.current >= rippleRate) {
-        rippleAccumRef.current = 0;
-        spawnRipple(
-          x + (Math.random() - 0.5) * 0.5,
-          z + (Math.random() - 0.5) * 0.5,
-          speedKmh > 20 ? 3.8 : 2.6,
-          0.95,
+            : Math.random() > 0.45
+              ? _boostOrange
+              : _boostCyan,
+          isBoostPadActive ? 0.32 : 0.23,
+          0.34,
         );
       }
     }
@@ -423,10 +410,10 @@ export function DrivingEffects() {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.z += p.vz * dt;
-        const progress = p.age / p.life;
-        const s = p.size * (1 - progress * 0.72);
+        const frac = p.age / p.life;
+        const s = p.size * (1 + frac * 1.35) * (1 - frac * 0.85);
         _dummy.position.set(p.x, p.y, p.z);
-        _dummy.rotation.set(p.age * 3, p.age * 2, 0);
+        _dummy.rotation.set(frac * 2.2, frac * 1.7, 0);
         _dummy.scale.setScalar(Math.max(0.01, s));
         _dummy.updateMatrix();
         puffMeshRef.current.setMatrixAt(i, _dummy.matrix);
@@ -437,6 +424,15 @@ export function DrivingEffects() {
         if (puffMeshRef.current.instanceColor) {
           puffMeshRef.current.instanceColor.needsUpdate = true;
         }
+      }
+    }
+
+    // 3. Expanding White Water Wake Ripples when driving inside lagoons or river
+    if (inWater && !isAirborne && speedKmh > 4) {
+      rippleAccumRef.current += dt;
+      if (rippleAccumRef.current >= 0.095) {
+        rippleAccumRef.current = 0;
+        spawnRipple(x, z, 2.8 + Math.min(2.2, speedKmh * 0.03), 0.92);
       }
     }
 
@@ -456,11 +452,10 @@ export function DrivingEffects() {
           continue;
         }
         const prog = r.age / r.life;
-        const scale = 0.65 + prog * r.maxScale;
-        const ringThin = Math.max(0.05, 1 - prog);
-        _dummy.position.set(r.x, WATER_LEVEL + 0.025, r.z);
+        const sc = 0.65 + prog * r.maxScale;
+        _dummy.position.set(r.x, WATER_LEVEL + 0.035, r.z);
         _dummy.rotation.set(-Math.PI / 2, 0, 0);
-        _dummy.scale.set(scale, scale, ringThin);
+        _dummy.scale.setScalar(sc * (1 - prog * 0.25));
         _dummy.updateMatrix();
         rippleMeshRef.current.setMatrixAt(i, _dummy.matrix);
       }
@@ -469,13 +464,13 @@ export function DrivingEffects() {
       }
     }
 
-    // 4. Celebratory Confetti Explosion (Launch & P1 Best Lap)
+    // 4. Championship & Lights-Out Confetti Cannon Burst
     if (confettiBurstState.nonce !== lastConfettiNonceRef.current) {
       lastConfettiNonceRef.current = confettiBurstState.nonce;
       for (let i = 0; i < MAX_CONFETTI; i++) {
         const c = confetti[i];
         const angle = Math.random() * Math.PI * 2;
-        const horiz = 3.2 + Math.random() * 9.5;
+        const horiz = 3.5 + Math.random() * 8.5;
         c.active = true;
         c.x = confettiBurstState.x + (Math.random() - 0.5) * 2.5;
         c.y = confettiBurstState.y + 1.2 + Math.random() * 2.0;
@@ -555,7 +550,7 @@ export function DrivingEffects() {
       </instancedMesh>
 
       <instancedMesh ref={puffMeshRef} args={[undefined, undefined, MAX_PUFFS]} frustumCulled={false}>
-        <boxGeometry args={[1, 1, 1]} />
+        <icosahedronGeometry args={[0.6, 0]} />
         <meshStandardMaterial roughness={0.85} metalness={0.0} />
       </instancedMesh>
 

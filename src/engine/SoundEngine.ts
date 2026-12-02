@@ -1,4 +1,5 @@
 import type { DriveSurfaceType } from './inputState';
+import { liveTelemetry } from '../store/liveTelemetry';
 import type { TimeOfDay, VehicleType } from '../store/useWorldStore';
 
 interface AmbientChord {
@@ -30,47 +31,114 @@ function createSoftClipCurve(drive = 2.6): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+export interface GearboxStepState {
+  gear: number;
+  rpm: number;
+  lastShiftMs: number;
+}
+
+const DUCATI_BANDS = [0, 34, 64, 96, 128, 158, 196];
+const F1_BANDS = [0, 42, 76, 110, 144, 176, 205, 250];
+const SHIFT_LOCKOUT_MS = 480;
+
 /**
- * Computes realistic multi-speed gearbox RPM & gear selection from vehicle velocity.
- * - Ducati 90deg L-Twin: 6-speed gearbox, 1,800 -> 11,500 RPM
- * - Lotus F1 V8: 7-speed seamless gearbox, 5,500 -> 18,000 RPM
+ * Hysteresis & Inertia-Filtered Multi-Speed Gearbox Simulation:
+ * - Ducati Desmo L-Twin (6-speed, 1,800 -> 11,500 RPM, ~176+ km/h)
+ * - Lotus/Scuderia F1 V8 (7-speed, 5,500 -> 18,000 RPM, ~220+ km/h)
+ * Enforces strict upshift > 0.94 normalized band + 480ms shift lockout,
+ * downshift < 0.36 normalized band + 480ms lockout, and 90ms inertia smoothing.
  */
+export function stepGearbox(
+  currentGear: number,
+  currentRpm: number,
+  speedKmh: number,
+  vehicleType: VehicleType,
+  isBoosting: boolean,
+  throttle: boolean,
+  dt: number,
+  nowMs: number,
+  lastShiftMs: number,
+): GearboxStepState {
+  const isF1 = vehicleType === 'f1';
+  const bands = isF1 ? F1_BANDS : DUCATI_BANDS;
+  const maxGear = bands.length - 1;
+  const baseIdle = isF1 ? 5500 : 1800;
+  const peakRpm = isF1 ? 18000 : 11500;
+  const bandFloorRpm = isF1 ? 11200 : 5800;
+
+  let gear = Math.max(1, Math.min(maxGear, currentGear));
+  let nextShiftMs = lastShiftMs;
+
+  const evalNorm = (g: number) => {
+    const lo = g === 1 ? 0 : bands[g - 1] * 0.72;
+    const hi = bands[g];
+    const span = Math.max(14, hi - lo);
+    let n = Math.max(0, Math.min(1, (speedKmh - lo) / span));
+    if (isBoosting && throttle && speedKmh > 6) {
+      n = Math.min(1, n + 0.05);
+    }
+    return n;
+  };
+
+  const lockElapsed = nowMs - lastShiftMs >= SHIFT_LOCKOUT_MS;
+  const norm = evalNorm(gear);
+
+  if (lockElapsed) {
+    if (
+      gear < maxGear &&
+      (norm > 0.94 || speedKmh >= bands[gear] + 2.5)
+    ) {
+      gear += 1;
+      nextShiftMs = nowMs;
+    } else if (
+      gear > 1 &&
+      norm < 0.36 &&
+      speedKmh < bands[gear - 1] * 0.84
+    ) {
+      gear -= 1;
+      nextShiftMs = nowMs;
+    }
+  }
+
+  const finalNorm = evalNorm(gear);
+  const gFloor = gear === 1 ? baseIdle : bandFloorRpm;
+  let targetRpm = gFloor + finalNorm * (peakRpm - gFloor);
+  if (gear === 1 && speedKmh < 3 && throttle) {
+    targetRpm = Math.max(targetRpm, baseIdle + (isF1 ? 3200 : 2100));
+  }
+  targetRpm = Math.min(peakRpm, Math.max(baseIdle, targetRpm));
+
+  // Smooth 90ms rotational inertia filter (eliminates needle jitter & gear flutter)
+  const clampedCur = Math.min(peakRpm, Math.max(baseIdle, currentRpm));
+  const alpha = 1 - Math.exp(-Math.max(0.001, dt) / 0.09);
+  const smoothedRpm = clampedCur + (targetRpm - clampedCur) * alpha;
+
+  return {
+    gear,
+    rpm: Math.round(smoothedRpm),
+    lastShiftMs: nextShiftMs,
+  };
+}
+
+/** Stateless convenience wrapper for callers needing instant RPM/Gear estimate */
 export function computeGearboxTelemetry(
   speedKmh: number,
   vehicleType: VehicleType,
   isBoosting: boolean,
 ): { gear: number; rpm: number } {
-  if (vehicleType === 'f1') {
-    const shiftPoints = [0, 26, 48, 72, 96, 120, 140, 190];
-    let gear = 1;
-    for (let g = 1; g <= 7; g++) {
-      if (speedKmh >= shiftPoints[g - 1] - (g > 1 ? 2 : 0)) gear = g;
-    }
-    const gMin = shiftPoints[gear - 1];
-    const gMax = shiftPoints[gear];
-    const ratio = Math.max(0, Math.min(1, (speedKmh - gMin) / Math.max(12, gMax - gMin)));
-    const baseIdle = 5500;
-    const peak = 18000;
-    const bandMin = gear === 1 ? baseIdle : 11200;
-    let rpm = bandMin + ratio * (peak - bandMin) + (isBoosting ? 1100 : 0);
-    rpm = Math.min(peak, Math.max(baseIdle, rpm));
-    return { gear, rpm: Math.round(rpm) };
-  }
-
-  // Ducati Desmodromic 6-speed gearbox
-  const shiftPoints = [0, 20, 40, 62, 85, 108, 155];
+  const bands = vehicleType === 'f1' ? F1_BANDS : DUCATI_BANDS;
+  const maxGear = bands.length - 1;
   let gear = 1;
-  for (let g = 1; g <= 6; g++) {
-    if (speedKmh >= shiftPoints[g - 1] - (g > 1 ? 1.5 : 0)) gear = g;
+  for (let g = 1; g <= maxGear; g++) {
+    if (speedKmh >= bands[g - 1] * 0.96) gear = g;
   }
-  const gMin = shiftPoints[gear - 1];
-  const gMax = shiftPoints[gear];
-  const ratio = Math.max(0, Math.min(1, (speedKmh - gMin) / Math.max(10, gMax - gMin)));
-  const baseIdle = 1800;
-  const peak = 11500;
-  const bandMin = gear === 1 ? baseIdle : 5800;
-  let rpm = bandMin + ratio * (peak - bandMin) + (isBoosting ? 750 : 0);
-  rpm = Math.min(peak, Math.max(baseIdle, rpm));
+  const lo = gear === 1 ? 0 : bands[gear - 1] * 0.72;
+  const hi = bands[gear];
+  const ratio = Math.max(0, Math.min(1, (speedKmh - lo) / Math.max(14, hi - lo)));
+  const baseIdle = vehicleType === 'f1' ? 5500 : 1800;
+  const peak = vehicleType === 'f1' ? 18000 : 11500;
+  const floor = gear === 1 ? baseIdle : vehicleType === 'f1' ? 11200 : 5800;
+  const rpm = Math.min(peak, Math.max(baseIdle, floor + ratio * (peak - floor) + (isBoosting ? 850 : 0)));
   return { gear, rpm: Math.round(rpm) };
 }
 
@@ -81,7 +149,6 @@ class SoundEngine {
   private ambienceGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
 
-  // Triple-oscillator harmonic + formant engine synth chain (Ducati L-Twin vs Lotus F1 V8)
   private engineOsc1: OscillatorNode | null = null;
   private engineOsc2: OscillatorNode | null = null;
   private engineOsc3: OscillatorNode | null = null;
@@ -89,7 +156,6 @@ class SoundEngine {
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
 
-  // Tire/water surface & spatial nature busses
   private surfaceFilter: BiquadFilterNode | null = null;
   private surfaceGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
@@ -103,7 +169,7 @@ class SoundEngine {
   private tabHidden = false;
   private unlocked = false;
   private lifecycleBound = false;
-  private currentTimeOfDay: TimeOfDay = 'day';
+  private currentTimeOfDay: TimeOfDay = 'afternoon';
 
   private musicIntervalId: number | null = null;
   private natureIntervalId: number | null = null;
@@ -114,16 +180,18 @@ class SoundEngine {
   private prevThrottle = false;
   private shiftCutUntilMs = 0;
 
-  private lastPopMs = 0;
-  private lastExhaustCrackMs = 0;
-  private lastBoingMs = 0;
-  private lastBoostMs = 0;
-  private lastThudMs = 0;
-  private lastHornMs = 0;
-  private lastRampMs = 0;
-  private lastPinMs = 0;
-  private lastSplashMs = 0;
-  private lastNeuralMs = 0;
+  private lastPopMs = -10000;
+  private lastExhaustCrackMs = -10000;
+  private lastBoingMs = -10000;
+  private lastBoostMs = -10000;
+  private lastThudMs = -10000;
+  private lastHornMs = -10000;
+  private lastRampMs = -10000;
+  private lastPinMs = -10000;
+  private lastSplashMs = -10000;
+  private lastNeuralMs = -10000;
+  private lastRoosterMs = -10000;
+  private lastThunderMs = -10000;
 
   private bindTabLifecycle() {
     if (this.lifecycleBound || typeof document === 'undefined' || typeof window === 'undefined') {
@@ -170,7 +238,7 @@ class SoundEngine {
         void this.ctx.suspend();
       }
     } catch {
-      // Ignore WebAudio state edge cases cleanly
+      // Ignore WebAudio edge cases
     }
   }
 
@@ -200,37 +268,38 @@ class SoundEngine {
         this.masterGain.gain.setTargetAtTime(targetMaster, now, 0.06);
       }
     } catch {
-      // Ignore WebAudio state edge cases cleanly
+      // Ignore WebAudio edge cases
     }
   }
 
   public isAudioActiveAndAudible(): boolean {
-    const docHidden = typeof document !== 'undefined' && document.hidden;
-    return (
-      this.unlocked &&
-      !this.tabHidden &&
-      !docHidden &&
-      !this.muted &&
-      this.ctx !== null &&
-      this.ctx.state === 'running'
-    );
+    if (
+      !this.unlocked ||
+      !this.ctx ||
+      this.muted ||
+      this.tabHidden ||
+      (typeof document !== 'undefined' && document.hidden)
+    ) {
+      return false;
+    }
+    return this.ctx.state === 'running';
   }
 
   private createNoiseBuffer(ctx: AudioContext, seconds = 3): AudioBuffer {
-    const length = Math.floor(ctx.sampleRate * seconds);
-    const buf = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buf.getChannelData(0);
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
     let b0 = 0;
     let b1 = 0;
     let b2 = 0;
-    for (let i = 0; i < length; i++) {
+    for (let i = 0; i < len; i++) {
       const white = Math.random() * 2 - 1;
-      b0 = 0.997 * b0 + white * 0.029;
-      b1 = 0.985 * b1 + white * 0.032;
-      b2 = 0.95 * b2 + white * 0.048;
-      data[i] = (b0 + b1 + b2 + white * 0.09) * 0.5;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.963 * b1 + white * 0.2965164;
+      b2 = 0.57 * b2 + white * 1.0526913;
+      data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.14;
     }
-    return buf;
+    return buffer;
   }
 
   public unlock() {
@@ -261,14 +330,13 @@ class SoundEngine {
       mGain.connect(master);
 
       const aGain = ctx.createGain();
-      aGain.gain.value = this.sfxEnabled ? 0.36 : 0;
+      aGain.gain.value = this.sfxEnabled ? 0.38 : 0;
       aGain.connect(master);
 
       const sGain = ctx.createGain();
       sGain.gain.value = this.sfxEnabled ? 0.95 : 0;
       sGain.connect(master);
 
-      // 1. Triple-Oscillator + WaveShaper + Formant Engine Synth Chain
       const shaper = ctx.createWaveShaper();
       shaper.curve = createSoftClipCurve(2.4);
       shaper.oversample = '2x';
@@ -322,7 +390,6 @@ class SoundEngine {
       osc2.start();
       osc3.start();
 
-      // 2. Shared Noise Loops for Surface Tire Layer, Wind Breeze & Stream Murmur
       const noiseBuf = this.createNoiseBuffer(ctx, 3.2);
 
       const surfSrc = ctx.createBufferSource();
@@ -392,7 +459,7 @@ class SoundEngine {
 
       this.startSchedulers();
     } catch {
-      // Ignore Web Audio restriction errors cleanly
+      // Ignore Web Audio restrictions cleanly
     }
   }
 
@@ -405,7 +472,7 @@ class SoundEngine {
     if (this.natureIntervalId === null) {
       this.natureIntervalId = window.setInterval(() => {
         this.tickNatureEvent();
-      }, 2600);
+      }, 2400);
     }
   }
 
@@ -477,6 +544,104 @@ class SoundEngine {
     }
   }
 
+  /** Synthesized 4-syllable Indian Dawn Rooster Crow ("Cock-a-doodle-dooooo") */
+  public playRoosterCrow() {
+    if (!this.isAudioActiveAndAudible() || !this.sfxEnabled || !this.ctx || !this.ambienceGain) {
+      return;
+    }
+    const nowMs = performance.now();
+    if (nowMs - this.lastRoosterMs < 4500) return;
+    this.lastRoosterMs = nowMs;
+
+    const now = this.ctx.currentTime;
+    const syllables = [
+      { off: 0.0, dur: 0.14, fStart: 620, fEnd: 880, peak: 0.09 },
+      { off: 0.18, dur: 0.12, fStart: 760, fEnd: 840, peak: 0.085 },
+      { off: 0.34, dur: 0.14, fStart: 880, fEnd: 1020, peak: 0.1 },
+      { off: 0.52, dur: 0.68, fStart: 1080, fEnd: 640, peak: 0.11 },
+    ];
+
+    syllables.forEach((s) => {
+      if (!this.ctx || !this.ambienceGain) return;
+      const osc = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const formant = this.ctx.createBiquadFilter();
+      const bp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+
+      const t = now + s.off;
+      osc.type = 'sawtooth';
+      osc2.type = 'triangle';
+      osc.frequency.setValueAtTime(s.fStart, t);
+      osc.frequency.exponentialRampToValueAtTime(s.fEnd, t + s.dur);
+      osc2.frequency.setValueAtTime(s.fStart * 1.5, t);
+      osc2.frequency.exponentialRampToValueAtTime(s.fEnd * 1.5, t + s.dur);
+
+      formant.type = 'bandpass';
+      formant.frequency.setValueAtTime(1350, t);
+      formant.Q.value = 2.4;
+
+      bp.type = 'lowpass';
+      bp.frequency.setValueAtTime(2400, t);
+
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(s.peak, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + s.dur);
+
+      osc.connect(formant);
+      osc2.connect(formant);
+      formant.connect(bp);
+      bp.connect(g);
+      g.connect(this.ambienceGain);
+
+      osc.start(t);
+      osc2.start(t);
+      osc.stop(t + s.dur + 0.02);
+      osc2.stop(t + s.dur + 0.02);
+    });
+  }
+
+  /** Rolling Sub-Bass + Crackle Thunderstorm Rumble synced with Night Storm flashes */
+  public playThunderRumble() {
+    if (!this.isAudioActiveAndAudible() || !this.sfxEnabled || !this.ctx || !this.ambienceGain) {
+      return;
+    }
+    const nowMs = performance.now();
+    if (nowMs - this.lastThunderMs < 5500) return;
+    this.lastThunderMs = nowMs;
+
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 2.5);
+    const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.025 * white) / 1.025;
+      const crack = i < this.ctx.sampleRate * 0.25 ? white * 0.35 : 0;
+      const env = Math.pow(1 - i / len, 1.35);
+      data[i] = (lastOut * 3.8 + crack) * env;
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(62, now + 2.2);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.42, now + 0.14);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 2.45);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.ambienceGain);
+    src.start(now);
+  }
+
   private tickNatureEvent() {
     if (
       !this.unlocked ||
@@ -493,14 +658,28 @@ class SoundEngine {
 
     const now = this.ctx.currentTime;
     if (this.windFilter && this.windGain) {
-      const targetWindFreq = 320 + Math.sin(now * 0.4) * 140 + Math.random() * 80;
+      const targetWindFreq =
+        this.currentTimeOfDay === 'night'
+          ? 240 + Math.random() * 140
+          : 320 + Math.sin(now * 0.4) * 140 + Math.random() * 80;
       this.windFilter.frequency.setTargetAtTime(targetWindFreq, now, 0.8);
-      this.windGain.gain.setTargetAtTime(0.032 + Math.random() * 0.022, now, 0.8);
+      this.windGain.gain.setTargetAtTime(
+        this.currentTimeOfDay === 'night' ? 0.05 : 0.032 + Math.random() * 0.022,
+        now,
+        0.8,
+      );
     }
 
-    if (Math.random() > 0.68) return;
-
-    if (this.currentTimeOfDay === 'night') {
+    if (this.currentTimeOfDay === 'dawn') {
+      if (Math.random() < 0.42) {
+        this.playRoosterCrow();
+        return;
+      }
+    } else if (this.currentTimeOfDay === 'night') {
+      if (liveTelemetry.lightningFlash > 0.72 || Math.random() < 0.25) {
+        this.playThunderRumble();
+      }
+      if (Math.random() > 0.65) return;
       for (let i = 0; i < 3; i++) {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
@@ -508,32 +687,35 @@ class SoundEngine {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(3850 + i * 90, start);
         g.gain.setValueAtTime(0.0001, start);
-        g.gain.linearRampToValueAtTime(0.022, start + 0.02);
+        g.gain.linearRampToValueAtTime(0.024, start + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0001, start + 0.075);
         osc.connect(g);
         g.connect(this.ambienceGain);
         osc.start(start);
         osc.stop(start + 0.085);
       }
-    } else {
-      const base = 1850 + Math.random() * 750;
-      const chirps = Math.random() > 0.5 ? 2 : 3;
-      for (let i = 0; i < chirps; i++) {
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        const start = now + i * 0.13;
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(base, start);
-        osc.frequency.exponentialRampToValueAtTime(base * 1.38, start + 0.06);
-        osc.frequency.exponentialRampToValueAtTime(base * 1.12, start + 0.1);
-        g.gain.setValueAtTime(0.0001, start);
-        g.gain.linearRampToValueAtTime(0.028, start + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, start + 0.105);
-        osc.connect(g);
-        g.connect(this.ambienceGain);
-        osc.start(start);
-        osc.stop(start + 0.115);
-      }
+      return;
+    }
+
+    if (Math.random() > 0.68) return;
+
+    const base = this.currentTimeOfDay === 'dawn' ? 2100 + Math.random() * 750 : 1850 + Math.random() * 750;
+    const chirps = Math.random() > 0.5 ? 2 : 3;
+    for (let i = 0; i < chirps; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const start = now + i * 0.13;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base, start);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.38, start + 0.06);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.12, start + 0.1);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.linearRampToValueAtTime(0.028, start + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.105);
+      osc.connect(g);
+      g.connect(this.ambienceGain);
+      osc.start(start);
+      osc.stop(start + 0.115);
     }
   }
 
@@ -567,36 +749,45 @@ class SoundEngine {
         this.sfxGain.gain.setTargetAtTime(enabled ? 0.95 : 0, now, 0.05);
       }
       if (this.ambienceGain) {
-        this.ambienceGain.gain.setTargetAtTime(enabled ? 0.36 : 0, now, 0.05);
+        this.ambienceGain.gain.setTargetAtTime(enabled ? 0.38 : 0, now, 0.05);
       }
     }
   }
 
   public setTimeOfDay(tod: TimeOfDay) {
+    const prev = this.currentTimeOfDay;
     this.currentTimeOfDay = tod;
+    if (prev !== tod && this.isAudioActiveAndAudible()) {
+      if (tod === 'dawn') {
+        this.playRoosterCrow();
+      } else if (tod === 'night') {
+        this.playThunderRumble();
+      }
+    }
   }
 
   private playExhaustCrackle(vehicleType: VehicleType, count = 2) {
-    if (!this.isAudioActiveAndAudible() || !this.sfxEnabled || !this.ctx || !this.sfxGain) return;
+    if (!this.isAudioActiveAndAudible() || !this.sfxEnabled || !this.ctx || !this.sfxGain) {
+      return;
+    }
     const nowMs = performance.now();
-    if (nowMs - this.lastExhaustCrackMs < 140) return;
+    if (nowMs - this.lastExhaustCrackMs < 130) return;
     this.lastExhaustCrackMs = nowMs;
 
     const now = this.ctx.currentTime;
     for (let i = 0; i < count; i++) {
-      const t = now + i * (0.042 + Math.random() * 0.028);
+      const t = now + i * (vehicleType === 'f1' ? 0.045 : 0.075);
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'triangle';
-      const baseF = vehicleType === 'f1' ? 280 + Math.random() * 140 : 145 + Math.random() * 65;
-      osc.frequency.setValueAtTime(baseF, t);
-      osc.frequency.exponentialRampToValueAtTime(52, t + 0.045);
-      g.gain.setValueAtTime(vehicleType === 'f1' ? 0.075 : 0.095, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.052);
+      osc.frequency.setValueAtTime(vehicleType === 'f1' ? 240 : 125, t);
+      osc.frequency.exponentialRampToValueAtTime(52, t + 0.06);
+      g.gain.setValueAtTime(0.11, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
       osc.connect(g);
       g.connect(this.sfxGain);
       osc.start(t);
-      osc.stop(t + 0.055);
+      osc.stop(t + 0.075);
     }
   }
 
@@ -622,7 +813,6 @@ class SoundEngine {
     const nowMs = performance.now();
 
     if (vehicleType === 'f1') {
-      // Lotus F1 V8 (5,500 -> 18,000 RPM): 4 firing events per revolution -> 366Hz..1200Hz harmonic triad
       const rpmNorm = Math.max(0, Math.min(1, (rpm - 5500) / 12500));
       const f0 = Math.max(70, (rpm / 60) * 1.45);
       this.engineOsc1.type = 'sawtooth';
@@ -633,7 +823,6 @@ class SoundEngine {
       this.engineOsc2.frequency.setTargetAtTime(f0 * 2.0, now, 0.025);
       this.engineOsc3.frequency.setTargetAtTime(f0 * 3.01, now, 0.025);
 
-      // Screaming GP intake formant around 850Hz -> 1350Hz
       this.engineFormant.frequency.setTargetAtTime(840 + rpmNorm * 520, now, 0.04);
       this.engineFormant.Q.setTargetAtTime(2.6, now, 0.04);
       this.engineFormant.gain.setTargetAtTime(7.5, now, 0.04);
@@ -652,7 +841,7 @@ class SoundEngine {
       return;
     }
 
-    // Ducati 90deg L-Twin Desmodromic (1,800 -> 11,500 RPM): asymmetric 270/450 firing thump
+    // Ducati 90deg Desmodromic L-Twin (1,800 -> 11,500 RPM)
     const rpmNorm = Math.max(0, Math.min(1, (rpm - 1800) / 9700));
     const f0 = Math.max(28, (rpm / 60) * 0.88);
     this.engineOsc1.type = 'sawtooth';
@@ -680,7 +869,6 @@ class SoundEngine {
     this.engineGain.gain.setTargetAtTime(gain, now, 0.035);
   }
 
-  /** Drives the engine note smoothly during the Interactive F1 Preloader "HOLD TO REV" interaction */
   public updatePreloaderRev(revLevel: number, vehicleType: VehicleType) {
     if (
       !this.unlocked ||
@@ -739,7 +927,6 @@ class SoundEngine {
     } = params;
     const now = this.ctx.currentTime;
 
-    // Spatial stream murmur scales smoothly near/inside river & lagoons
     if (this.streamGain && this.streamFilter) {
       const waterProx = Math.max(0, 1 - Math.min(28, distToWater) / 28);
       const targetStream =
@@ -763,7 +950,6 @@ class SoundEngine {
         ? { rpm: explicitRpm, gear: explicitGear }
         : computeGearboxTelemetry(speedKmh, vehicleType, isBoosting);
 
-    // Quick-shifter upshift ignition cut OR braking downshift crackle blip
     if (gearbox.gear > this.prevGear && speedKmh > 16) {
       this.shiftCutUntilMs = performance.now() + 48;
       this.playExhaustCrackle(vehicleType, 1);
@@ -785,23 +971,22 @@ class SoundEngine {
       throttle || isBoosting ? 1 : 0.25,
     );
 
-    // Surface-aware rolling / bridge / overpass / wading noise texture
     if (this.surfaceFilter && this.surfaceGain) {
-      const speedNorm = Math.min(1, speedKmh / 95);
+      const speedNorm = Math.min(1, speedKmh / 140);
       let sFreq = 260;
-      let sGain = speedNorm * 0.02;
+      let sGain = speedNorm * 0.022;
       if (surfaceType === 'grass') {
         sFreq = 520;
-        sGain = speedNorm * 0.045;
+        sGain = speedNorm * 0.048;
       } else if (surfaceType === 'bridge') {
         sFreq = 185;
-        sGain = speedNorm * 0.052;
+        sGain = speedNorm * 0.055;
       } else if (surfaceType === 'overpass') {
         sFreq = 225;
-        sGain = speedNorm * 0.042;
+        sGain = speedNorm * 0.044;
       } else if (surfaceType === 'water') {
         sFreq = 1040;
-        sGain = speedNorm * 0.11 + 0.015;
+        sGain = speedNorm * 0.12 + 0.015;
       }
       this.surfaceFilter.frequency.setTargetAtTime(sFreq, now, 0.08);
       this.surfaceGain.gain.setTargetAtTime(speedKmh > 2 ? sGain : 0, now, 0.08);
@@ -861,6 +1046,25 @@ class SoundEngine {
       g.connect(this.sfxGain);
       osc.start(t);
       osc.stop(t + 0.26);
+    });
+  }
+
+  public playAchievement() {
+    if (!this.isAudioActiveAndAudible() || !this.sfxEnabled || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    [587.33, 739.99, 880.0, 1174.66].forEach((freq, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + idx * 0.07;
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.17, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.36);
     });
   }
 

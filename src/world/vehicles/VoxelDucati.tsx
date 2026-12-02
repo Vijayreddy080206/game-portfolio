@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL } from '../../engine/voxelBuilder';
+import {
+  buildBeveledBoxGeo,
+  mergeColoredGeometries,
+  STYLIZED_LOWPOLY_MATERIAL,
+  type ColoredGeometryPart,
+} from '../../engine/voxelBuilder';
 import { useWorldStore } from '../../store/useWorldStore';
 import { launchControlState } from '../../engine/inputState';
 
@@ -61,56 +66,62 @@ export function VoxelDucati({
     const secondary = isLotus ? '#D4AF37' : '#C40000';
     const stripe = isLotus ? '#FACC15' : '#F8FAFC';
 
-    const cGeo = buildVoxelGeometry([
-      // Matte carbon trellis frame & engine block
-      { x: 0, y: 0.48, z: 0.05, w: 0.42, h: 0.42, d: 1.05, color: '#1E1E24' },
-      { x: 0, y: 0.34, z: 0.56, w: 0.24, h: 0.14, d: 0.72, color: '#27272F' },
-      // Twin under-seat / side exhausts
-      { x: -0.24, y: 0.42, z: 0.72, w: 0.12, h: 0.14, d: 0.68, color: isLotus ? '#D4AF37' : '#475569' },
-      { x: 0.24, y: 0.42, z: 0.72, w: 0.12, h: 0.14, d: 0.68, color: isLotus ? '#D4AF37' : '#475569' },
-      // Sculpted tank & side fairings
-      { x: 0, y: 0.82, z: -0.18, w: 0.54, h: 0.34, d: 0.74, color: primary },
-      { x: 0, y: 0.995, z: -0.18, w: 0.16, h: 0.03, d: 0.72, color: stripe },
-      { x: -0.26, y: 0.62, z: -0.24, w: 0.14, h: 0.34, d: 0.58, color: secondary },
-      { x: 0.26, y: 0.62, z: -0.24, w: 0.14, h: 0.34, d: 0.58, color: secondary },
-      // Matte black seat + tail cowl
-      { x: 0, y: 0.76, z: 0.34, w: 0.38, h: 0.14, d: 0.48, color: '#1E1E24' },
-      { x: 0, y: 0.86, z: 0.72, w: 0.36, h: 0.18, d: 0.44, color: primary },
-      { x: 0, y: 0.96, z: 0.72, w: 0.16, h: 0.03, d: 0.4, color: stripe },
-      // Rear fender & plate holder
-      { x: 0, y: 0.64, z: 0.98, w: 0.24, h: 0.18, d: 0.14, color: '#1E1E24' },
+    const cGeo = mergeColoredGeometries([
+      // Engine casing & trellis frame
+      { geo: buildBeveledBoxGeo(0.42, 0.42, 1.02, 0.06, 2), color: '#1E1E24', y: 0.48, z: 0.05 },
+      { geo: buildBeveledBoxGeo(0.24, 0.14, 0.72, 0.04, 1), color: '#27272F', y: 0.34, z: 0.56 },
+      // Twin cylindrical under-tail exhaust pipes
+      { geo: new THREE.CylinderGeometry(0.065, 0.075, 0.72, 10), color: isLotus ? '#D4AF37' : '#64748B', x: -0.22, y: 0.44, z: 0.72, rx: Math.PI / 2 - 0.08 },
+      { geo: new THREE.CylinderGeometry(0.065, 0.075, 0.72, 10), color: isLotus ? '#D4AF37' : '#64748B', x: 0.22, y: 0.44, z: 0.72, rx: Math.PI / 2 - 0.08 },
+      // Sculpted aerodynamic tank & side fairings
+      { geo: buildBeveledBoxGeo(0.56, 0.34, 0.76, 0.1, 2), color: primary, y: 0.82, z: -0.18 },
+      { geo: buildBeveledBoxGeo(0.16, 0.04, 0.72, 0.015, 1), color: stripe, y: 0.995, z: -0.18 },
+      { geo: buildBeveledBoxGeo(0.14, 0.34, 0.58, 0.04, 2), color: secondary, x: -0.26, y: 0.62, z: -0.24 },
+      { geo: buildBeveledBoxGeo(0.14, 0.34, 0.58, 0.04, 2), color: secondary, x: 0.26, y: 0.62, z: -0.24 },
+      // Tapered Alcantara seat & rear aero cowl
+      { geo: buildBeveledBoxGeo(0.38, 0.14, 0.48, 0.05, 2), color: '#1E1E24', y: 0.76, z: 0.34 },
+      { geo: buildBeveledBoxGeo(0.36, 0.18, 0.44, 0.06, 2), color: primary, y: 0.86, z: 0.72, rx: -0.12 },
+      { geo: buildBeveledBoxGeo(0.16, 0.04, 0.38, 0.015, 1), color: stripe, y: 0.96, z: 0.72, rx: -0.12 },
+      // Rear fender & license bracket
+      { geo: buildBeveledBoxGeo(0.24, 0.18, 0.14, 0.03, 1), color: '#1E1E24', y: 0.64, z: 0.98 },
     ]);
 
-    const fGeo = buildVoxelGeometry([
-      { x: -0.18, y: 0.58, z: 0, w: 0.09, h: 0.68, d: 0.09, color: '#D4AF37' },
-      { x: 0.18, y: 0.58, z: 0, w: 0.09, h: 0.68, d: 0.09, color: '#D4AF37' },
-      { x: 0, y: 0.86, z: -0.1, w: 0.48, h: 0.34, d: 0.42, color: primary },
-      { x: 0, y: 0.88, z: -0.32, w: 0.22, h: 0.18, d: 0.04, color: stripe },
-      { x: 0, y: 1.07, z: -0.02, w: 0.36, h: 0.16, d: 0.22, color: '#1E293B' },
-      { x: 0, y: 0.98, z: 0.1, w: 0.78, h: 0.07, d: 0.08, color: '#1E1E24' },
-      { x: -0.39, y: 0.98, z: 0.1, w: 0.1, h: 0.09, d: 0.1, color: secondary },
-      { x: 0.39, y: 0.98, z: 0.1, w: 0.1, h: 0.09, d: 0.1, color: secondary },
-      { x: 0, y: 0.48, z: -0.06, w: 0.26, h: 0.08, d: 0.34, color: primary },
+    const fGeo = mergeColoredGeometries([
+      // Inverted gold Ohlins USD cylindrical forks
+      { geo: new THREE.CylinderGeometry(0.048, 0.042, 0.72, 8), color: '#D4AF37', x: -0.18, y: 0.58, z: 0, rx: 0.12 },
+      { geo: new THREE.CylinderGeometry(0.048, 0.042, 0.72, 8), color: '#D4AF37', x: 0.18, y: 0.58, z: 0, rx: 0.12 },
+      // Sculpted front nose cowl & tinted aero screen
+      { geo: buildBeveledBoxGeo(0.48, 0.34, 0.44, 0.09, 2), color: primary, y: 0.86, z: -0.1, rx: -0.18 },
+      { geo: buildBeveledBoxGeo(0.22, 0.16, 0.04, 0.015, 1), color: stripe, y: 0.88, z: -0.32, rx: -0.18 },
+      { geo: buildBeveledBoxGeo(0.36, 0.18, 0.22, 0.04, 2), color: '#0F172A', y: 1.07, z: -0.02, rx: 0.38 },
+      // Tapered clip-on handlebars & grips
+      { geo: new THREE.CylinderGeometry(0.036, 0.036, 0.8, 8), color: '#1E1E24', y: 0.98, z: 0.1, rz: Math.PI / 2 },
+      { geo: new THREE.CylinderGeometry(0.046, 0.046, 0.12, 8), color: secondary, x: -0.4, y: 0.98, z: 0.1, rz: Math.PI / 2 },
+      { geo: new THREE.CylinderGeometry(0.046, 0.046, 0.12, 8), color: secondary, x: 0.4, y: 0.98, z: 0.1, rz: Math.PI / 2 },
+      { geo: buildBeveledBoxGeo(0.26, 0.08, 0.34, 0.03, 1), color: primary, y: 0.48, z: -0.06 },
     ]);
 
-    const wGeo = buildVoxelGeometry([
-      { x: 0, y: 0, z: 0, w: 0.24, h: 0.62, d: 0.62, color: '#17171C' },
-      { x: 0, y: 0, z: 0, w: 0.26, h: 0.34, d: 0.34, color: '#2F333D' },
-      { x: 0, y: 0, z: 0, w: 0.28, h: 0.12, d: 0.38, color: '#D4AF37' },
-      { x: 0, y: 0, z: 0, w: 0.28, h: 0.38, d: 0.12, color: '#D4AF37' },
+    // Round radial motorcycle wheel with tire rubber, dark alloy hub & gold rim spoke bars
+    const wGeo = mergeColoredGeometries([
+      { geo: new THREE.CylinderGeometry(0.31, 0.31, 0.22, 16), color: '#17171C', rz: Math.PI / 2 },
+      { geo: new THREE.CylinderGeometry(0.18, 0.18, 0.23, 12), color: '#2F333D', rz: Math.PI / 2 },
+      { geo: buildBeveledBoxGeo(0.24, 0.07, 0.35, 0.015, 1), color: '#D4AF37' },
+      { geo: buildBeveledBoxGeo(0.24, 0.35, 0.07, 0.015, 1), color: '#D4AF37' },
     ]);
 
-    const rGeo = buildVoxelGeometry([
-      { x: -0.22, y: 0.56, z: 0.16, w: 0.16, h: 0.42, d: 0.22, color: '#1E1E24' },
-      { x: 0.22, y: 0.56, z: 0.16, w: 0.16, h: 0.42, d: 0.22, color: '#1E1E24' },
-      { x: 0, y: 1.12, z: 0.14, w: 0.52, h: 0.54, d: 0.34, color: primary },
-      { x: 0, y: 1.14, z: 0.16, w: 0.18, h: 0.48, d: 0.36, color: stripe },
-      { x: -0.28, y: 1.06, z: -0.22, w: 0.14, h: 0.16, d: 0.52, color: '#1E1E24' },
-      { x: 0.28, y: 1.06, z: -0.22, w: 0.14, h: 0.16, d: 0.52, color: '#1E1E24' },
-      { x: 0, y: 1.56, z: -0.02, w: 0.42, h: 0.42, d: 0.44, color: primary },
-      { x: 0, y: 1.76, z: -0.02, w: 0.18, h: 0.06, d: 0.42, color: stripe },
-      { x: 0, y: 1.56, z: -0.23, w: 0.34, h: 0.18, d: 0.08, color: '#0F172A' },
-    ]);
+    // Rider with sculpted racing leathers, aerodynamic arms & round low-poly helmet
+    const rParts: ColoredGeometryPart[] = [
+      { geo: new THREE.CylinderGeometry(0.08, 0.07, 0.44, 7), color: '#1E1E24', x: -0.22, y: 0.56, z: 0.16, rx: -0.22 },
+      { geo: new THREE.CylinderGeometry(0.08, 0.07, 0.44, 7), color: '#1E1E24', x: 0.22, y: 0.56, z: 0.16, rx: -0.22 },
+      { geo: buildBeveledBoxGeo(0.5, 0.52, 0.32, 0.09, 2), color: primary, y: 1.12, z: 0.14, rx: 0.18 },
+      { geo: buildBeveledBoxGeo(0.16, 0.46, 0.34, 0.04, 1), color: stripe, y: 1.14, z: 0.16, rx: 0.18 },
+      { geo: new THREE.CylinderGeometry(0.07, 0.06, 0.52, 7), color: '#1E1E24', x: -0.27, y: 1.06, z: -0.2, rx: 1.28 },
+      { geo: new THREE.CylinderGeometry(0.07, 0.06, 0.52, 7), color: '#1E1E24', x: 0.27, y: 1.06, z: -0.2, rx: 1.28 },
+      { geo: new THREE.IcosahedronGeometry(0.23, 2), color: primary, y: 1.56, z: -0.02 },
+      { geo: buildBeveledBoxGeo(0.16, 0.05, 0.38, 0.02, 1), color: stripe, y: 1.77, z: -0.02 },
+      { geo: buildBeveledBoxGeo(0.32, 0.15, 0.1, 0.03, 1), color: '#0F172A', y: 1.56, z: -0.21 },
+    ];
+    const rGeo = mergeColoredGeometries(rParts);
 
     return {
       chassisGeo: cGeo,
@@ -144,15 +155,18 @@ export function VoxelDucati({
       );
     }
 
-    const boost = boostingRef.current || launchControlState.revLevel > 0.72 || launchControlState.autoDriveTimer > 0;
+    const boost =
+      boostingRef.current ||
+      launchControlState.revLevel > 0.72 ||
+      launchControlState.autoDriveTimer > 0;
     const flicker = 0.85 + Math.random() * 0.5;
     if (flameLeftRef.current) {
       flameLeftRef.current.visible = boost;
-      flameLeftRef.current.scale.set(1, 1, flicker * 1.5);
+      flameLeftRef.current.scale.set(1, flicker * 1.55, 1);
     }
     if (flameRightRef.current) {
       flameRightRef.current.visible = boost;
-      flameRightRef.current.scale.set(1, 1, flicker * 1.5);
+      flameRightRef.current.scale.set(1, flicker * 1.55, 1);
     }
 
     if (brakeMatRef.current) {
@@ -164,42 +178,36 @@ export function VoxelDucati({
 
   return (
     <group position={[0, -0.45, 0]}>
-      {/* Main Chassis */}
-      <mesh geometry={chassisGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
-      {/* Rider */}
-      <mesh geometry={riderGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+      <mesh geometry={chassisGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
+      <mesh geometry={riderGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
 
-      {/* Rear Wheel */}
       <mesh
         ref={rearWheelRef}
         geometry={wheelGeo}
-        material={MATTE_VOXEL_MATERIAL}
+        material={STYLIZED_LOWPOLY_MATERIAL}
         position={[0, 0.31, 0.82]}
         castShadow
         receiveShadow
       />
 
-      {/* Steerable Front Fork & Wheel */}
       <group ref={frontAssemblyRef} position={[0, 0, -0.74]}>
-        <mesh geometry={frontForkGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+        <mesh geometry={frontForkGeo} material={STYLIZED_LOWPOLY_MATERIAL} castShadow receiveShadow />
         <mesh
           ref={frontWheelRef}
           geometry={wheelGeo}
-          material={MATTE_VOXEL_MATERIAL}
+          material={STYLIZED_LOWPOLY_MATERIAL}
           position={[0, 0.31, -0.08]}
           castShadow
           receiveShadow
         />
-        {/* Glowing Headlight Block */}
         <mesh position={[0, 0.84, -0.32]}>
-          <boxGeometry args={[0.28, 0.14, 0.08]} />
+          <boxGeometry args={[0.28, 0.13, 0.07]} />
           <meshStandardMaterial
             color="#FFFBEB"
             emissive="#FEF08A"
             emissiveIntensity={isNight ? 3.2 : 0.9}
           />
         </mesh>
-        {/* Night Headlight Cone & Light */}
         {isNight && (
           <group position={[0, 0.78, -0.42]}>
             <pointLight color="#FEF08A" intensity={8} distance={18} decay={1.8} />
@@ -217,15 +225,13 @@ export function VoxelDucati({
         )}
       </group>
 
-      {/* AP 04 0802 Rear Plate */}
       <mesh position={[0, 0.64, 1.06]}>
         <planeGeometry args={[0.42, 0.16]} />
         <meshStandardMaterial map={plateTex} roughness={0.6} />
       </mesh>
 
-      {/* Brake Tail Light */}
       <mesh position={[0, 0.85, 0.95]}>
-        <boxGeometry args={[0.26, 0.09, 0.06]} />
+        <boxGeometry args={[0.26, 0.08, 0.06]} />
         <meshStandardMaterial
           ref={brakeMatRef}
           color="#FF1E1E"
@@ -234,13 +240,22 @@ export function VoxelDucati({
         />
       </mesh>
 
-      {/* Twin Boost Exhaust Flames */}
-      <mesh ref={flameLeftRef} position={[-0.24, 0.42, 1.24]} visible={false}>
-        <boxGeometry args={[0.12, 0.12, 0.44]} />
+      <mesh
+        ref={flameLeftRef}
+        position={[-0.22, 0.44, 1.24]}
+        rotation={[Math.PI / 2, 0, 0]}
+        visible={false}
+      >
+        <coneGeometry args={[0.08, 0.45, 7]} />
         <meshBasicMaterial color={isLotus ? '#FACC15' : '#38BDF8'} />
       </mesh>
-      <mesh ref={flameRightRef} position={[0.24, 0.42, 1.24]} visible={false}>
-        <boxGeometry args={[0.12, 0.12, 0.44]} />
+      <mesh
+        ref={flameRightRef}
+        position={[0.22, 0.44, 1.24]}
+        rotation={[Math.PI / 2, 0, 0]}
+        visible={false}
+      >
+        <coneGeometry args={[0.08, 0.45, 7]} />
         <meshBasicMaterial color={isLotus ? '#D4AF37' : '#FB923C'} />
       </mesh>
     </group>
