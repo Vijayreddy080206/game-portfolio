@@ -83,12 +83,12 @@ export function SmashableToys() {
   const wokenLettersRef = useRef<Set<number>>(new Set());
   const lastShockNonceRef = useRef(shockwaveState.nonce);
 
-  // V I J A Y placed at z = 47 cleanly between Spawn (z=64) and Highway Gantry (z=35)
+  // V I J A Y placed at [2, 50] cleanly between Launch Gate (z=62) / Start-Finish (z=58) and Boost Strip (z=38)
   const letterCubes = useMemo<CubeDef[]>(() => {
     const cubes: CubeDef[] = [];
     const cubeSize = 0.6;
     const step = 0.65;
-    let cursorX = -7.4;
+    let cursorX = -5.4;
 
     LETTER_GRIDS.forEach((letter, lIdx) => {
       const cols = letter.rows[0].length;
@@ -98,7 +98,7 @@ export function SmashableToys() {
           if (letter.rows[r][c] === '#') {
             const x = cursorX + c * step;
             const y = (rows - 1 - r) * step + cubeSize * 0.5 + 0.02;
-            const z = 47;
+            const z = 50;
             cubes.push({
               id: `${lIdx}-${r}-${c}`,
               letterIdx: lIdx,
@@ -128,44 +128,44 @@ export function SmashableToys() {
     });
   };
 
-  // Knockable cones along clean curved road edges
+  // Knockable cones along clean curved V5 road shoulders
   const conePositions = useMemo<[number, number, number][]>(
     () => [
-      [-3.8, 0.5, 58],
-      [3.8, 0.5, 58],
-      [-3.8, 0.5, 30],
-      [3.8, 0.5, 30],
-      [-3.8, 0.5, 19],
-      [3.8, 0.5, 19],
-      [-48.5, 0.5, 14],
-      [-48.5, 0.5, -14],
-      [-44.5, 0.5, -30],
-      [-51.5, 0.5, -30],
-      [48.5, 0.5, 12],
-      [48.5, 0.5, -12],
-      [16, 0.5, 52.8],
-      [-16, 0.5, 52.8],
-      [-16, 0.5, -55],
-      [16, 0.5, 1.8],
+      [-2.2, 0.5, 60],
+      [6.2, 0.5, 60],
+      [-2.2, 0.5, 34],
+      [6.2, 0.5, 34],
+      [-2.2, 0.5, 19],
+      [6.2, 0.5, 19],
+      [-48.0, 0.5, 14],
+      [-48.0, 0.5, -14],
+      [-40.2, 0.5, -14],
+      [-40.2, 0.5, -52],
+      [29.8, 0.5, 42],
+      [38.2, 0.5, 42],
+      [66.2, 0.5, 10],
+      [73.8, 0.5, 10],
+      [16.0, 0.5, -52],
+      [24.0, 0.5, -52],
     ],
     [],
   );
 
-  // Stacked wooden crates near South-West Tiffin & North-West Hill
+  // Stacked wooden crates in open meadows near SW oasis & NW chicane
   const cratePositions = useMemo<[number, number, number][]>(
     () => [
-      [-40, 0.4, 34],
-      [-39.1, 0.4, 34],
-      [-38.2, 0.4, 34],
-      [-39.55, 1.2, 34],
-      [-38.65, 1.2, 34],
-      [-39.1, 2.0, 34],
-      [-34, 0.4, -36],
-      [-33.1, 0.4, -36],
-      [-32.2, 0.4, -36],
-      [-33.55, 1.2, -36],
-      [-32.65, 1.2, -36],
-      [-33.1, 2.0, -36],
+      [-34, 0.4, 34],
+      [-33.1, 0.4, 34],
+      [-32.2, 0.4, 34],
+      [-33.55, 1.2, 34],
+      [-32.65, 1.2, 34],
+      [-33.1, 2.0, 34],
+      [-32, 0.4, -56],
+      [-31.1, 0.4, -56],
+      [-30.2, 0.4, -56],
+      [-31.55, 1.2, -56],
+      [-30.65, 1.2, -56],
+      [-31.1, 2.0, -56],
     ],
     [],
   );

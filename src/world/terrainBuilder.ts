@@ -71,20 +71,20 @@ export function buildTerrainMeshBundle(): TerrainMeshBundle {
     _cWork.copy(_cMeadowA).lerp(_cMeadowB, smoothstep(-0.6, 0.6, n));
 
     // North Aravalli warm sandstone blend
-    const northBlend = smoothstep(-28, -68, z);
+    const northBlend = smoothstep(-42, -88, z);
     if (northBlend > 0) {
       _cWork.lerp(_cAravalli, northBlend * 0.86);
     }
 
-    // NIIT University green lawn quad override [-18..32, -76..-50]
-    if (x > -21 && x < 33 && z < -48 && z > -78) {
-      const lx = smoothstep(-21, -15, x) * (1 - smoothstep(27, 33, x));
-      const lz = (1 - smoothstep(-54, -48, z)) * smoothstep(-78, -72, z);
+    // NIIT University green lawn quad override [6..58, -88..-54]
+    if (x > 6 && x < 58 && z < -54 && z > -88) {
+      const lx = smoothstep(6, 12, x) * (1 - smoothstep(52, 58, x));
+      const lz = (1 - smoothstep(-60, -54, z)) * smoothstep(-88, -82, z);
       _cWork.lerp(_cNiitLawn, lx * lz * 0.92);
     }
 
     // South Pulivendula terracotta sandstone blend
-    const southBlend = smoothstep(32, 68, z);
+    const southBlend = smoothstep(42, 86, z);
     if (southBlend > 0) {
       _cWork.lerp(_cPulivendula, southBlend * 0.88);
     }

@@ -85,9 +85,9 @@ export function F1StrategyGarage() {
 
   return (
     <group>
-      {/* F1 Garage anchored at [27.2, 0, 4] beside [16.8, 4] Pull-Off Bay */}
+      {/* F1 Garage anchored at [21.5, 0, 16] beside [12, 20] Pull-Off Bay */}
       <group
-        position={[27.2, 0, 4]}
+        position={[21.5, 0, 16]}
         onClick={(e) => {
           e.stopPropagation();
           soundEngine.playUiChime();

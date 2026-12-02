@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import {
   BRIDGES,
+  F1_OVERPASS,
   PULL_OFF_BAYS,
-  ROUNDABOUT_CENTER,
-  ROUNDABOUT_INNER_R,
-  ROUNDABOUT_OUTER_R,
   SAMPLED_NETWORK,
   type BridgeDef,
   distanceToRoad,
+  evalOverpassHeight,
   isOnBridge,
 } from './islandLayout';
 import { buildVoxelGeometry, type VoxelBox } from '../engine/voxelBuilder';
@@ -26,8 +25,7 @@ function isInsideBridgeDeckSpan(x: number, z: number): boolean {
 
 /**
  * Builds a flat continuous quad ribbon along a 2D XZ polyline with clean tiling UVs.
- * When clipOnBridges is true, quads inside bridge arch spans are omitted so the river
- * flows visibly beneath arched bridges without flat asphalt cutting through piers.
+ * Clips only inside arched water bridge spans so rivers flow cleanly below.
  */
 export function buildRibbonGeometry(
   pts: [number, number][],
@@ -127,7 +125,6 @@ function evalBridgeY(b: BridgeDef, dz: number): number {
     const t = absDz / b.rampSpan;
     return b.archHeight * 0.5 * (1 + Math.cos(Math.PI * t));
   }
-  // Embed entry/exit aprons smoothly beneath y=0 ground so there is ZERO vertical lip
   return -0.06 * (absDz - b.rampSpan);
 }
 
@@ -136,7 +133,7 @@ function evalBridgeY(b: BridgeDef, dz: number): number {
  * buffers + iconic India/F1 voxel pylons, cables, arches, and guardrails per bridge.
  */
 export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
-  const segs = 32;
+  const segs = 34;
   const totalHalfLen = bridge.length * 0.56;
   const deckHalfW = bridge.width * 0.5 - 0.25;
 
@@ -196,13 +193,11 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
   const railSegCount = 24;
   const lanternCoords: [number, number, number][] = [];
 
-  // Structural underside deck beams + curved side parapets
   for (let i = 0; i < railSegCount; i++) {
     const t0 = -bridge.rampSpan + ((i + 0.5) / railSegCount) * (bridge.rampSpan * 2);
     const yDeck = Math.max(0, evalBridgeY(bridge, t0));
     const segLen = (bridge.rampSpan * 2) / railSegCount + 0.14;
 
-    // Underside support fascia
     structureBoxes.push({
       x: 0,
       y: yDeck - 0.18,
@@ -213,7 +208,6 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
       color: bridge.style === 'cable' ? '#475569' : '#B46D42',
     });
 
-    // Left & right raised outer barrier rails (never encroaching on roadway)
     for (const side of [-1, 1]) {
       const rx = side * railX;
       structureBoxes.push({
@@ -241,7 +235,6 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
       });
     }
 
-    // Center white dashed divider decals along bridge deck
     if (i % 2 === 1 && Math.abs(t0) < bridge.rampSpan - 1.2) {
       structureBoxes.push({
         x: 0,
@@ -255,7 +248,6 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
     }
   }
 
-  // Heavy sandstone & concrete riverbank abutments anchored into riverbed (y = -1.2)
   for (const endSide of [-1, 1]) {
     const az = endSide * (bridge.rampSpan - 0.8);
     for (const side of [-1, 1]) {
@@ -278,7 +270,6 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
         d: 1.55,
         color: '#E29D6B',
       });
-      // Deck corner lantern posts
       structureBoxes.push({
         x: ax,
         y: 2.35,
@@ -293,19 +284,16 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
   }
 
   if (bridge.style === 'cable') {
-    // 4 Towering Red-and-White Scuderia Cable-Stayed Pylons + Cross-beams + Angled Stay Cables
     for (const pz of [-2.8, 2.8]) {
       const pyDeck = evalBridgeY(bridge, pz);
       for (const side of [-1, 1]) {
         const px = side * (railX + 0.15);
-        // Pylon tower segments
         structureBoxes.push(
           { x: px, y: pyDeck + 1.4, z: pz, w: 0.78, h: 5.2, d: 0.88, color: '#F8FAFC' },
           { x: px, y: pyDeck + 5.2, z: pz, w: 0.62, h: 2.8, d: 0.72, color: '#E10600' },
           { x: px, y: pyDeck + 6.9, z: pz, w: 0.74, h: 0.45, d: 0.84, color: '#D4AF37' },
         );
 
-        // Fanning stay cable voxel segments anchoring down to deck parapets
         const anchorZList = pz < 0 ? [-10.4, -7.8, -5.4] : [5.4, 7.8, 10.4];
         for (const az of anchorZList) {
           const anchorY = evalBridgeY(bridge, az) + 0.8;
@@ -325,7 +313,6 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
           }
         }
       }
-      // Overhead twin-pylon portal crossbar (safely 6.2m above deck!)
       structureBoxes.push({
         x: 0,
         y: pyDeck + 6.15,
@@ -337,7 +324,6 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
       });
     }
   } else {
-    // Timber & Sandstone Scenic Arch Bridge: sweeping masonry side arches + river piers + mid lanterns
     for (const pz of [-4.2, 4.2]) {
       const pyDeck = evalBridgeY(bridge, pz);
       for (const side of [-1, 1]) {
@@ -363,7 +349,6 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
         lanternCoords.push([px, pyDeck + 2.25, pz]);
       }
     }
-    // Decorative overhead timber truss arch over midpoint
     for (const side of [-1, 1]) {
       const px = side * (railX + 0.1);
       structureBoxes.push({
@@ -397,9 +382,205 @@ export function buildBridgeMeshBundle(bridge: BridgeDef): BridgeMeshBundle {
   };
 }
 
-function isNearPullOffBayOrRoundabout(x: number, z: number): boolean {
-  const rd = Math.hypot(x - ROUNDABOUT_CENTER[0], z - ROUNDABOUT_CENTER[1]);
-  if (rd < ROUNDABOUT_OUTER_R + 1.2) return true;
+export interface OverpassMeshBundle {
+  deckVisualGeo: THREE.BufferGeometry;
+  trimeshPositions: Float32Array;
+  trimeshIndices: Uint32Array;
+  structureGeo: THREE.BufferGeometry;
+  pillarColliders: { x: number; y: number; z: number; hx: number; hy: number; hz: number }[];
+  lanternCoords: [number, number, number][];
+}
+
+/**
+ * Builds the East-West NH-44 Grand F1 Overpass Flyover (local origin [-44, 0, -34]).
+ * - Smooth C1 raised-cosine deck up to y=3.42m with <= 8.8 deg slope and apron tucked beneath y=0.
+ * - Piers strictly placed at dx = +/-10.5 and +/-21.0 leaving full 14m clear span over [-44, -34] underpass road.
+ */
+export function buildOverpassMeshBundle(): OverpassMeshBundle {
+  const ov = F1_OVERPASS;
+  const segs = 64;
+  const totalHalf = ov.length * 0.52;
+  const deckHalfZ = ov.width * 0.5 - 0.18;
+
+  const visualPos = new Float32Array((segs + 1) * 2 * 3);
+  const physPos = new Float32Array((segs + 1) * 2 * 3);
+  const uvs = new Float32Array((segs + 1) * 2 * 2);
+  const indices: number[] = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const frac = i / segs;
+    const dx = -totalHalf + frac * totalHalf * 2;
+    const yPhys = evalOverpassHeight(dx);
+    const yVis = yPhys + 0.028;
+
+    const vIdx = i * 2;
+    visualPos[vIdx * 3] = dx;
+    visualPos[vIdx * 3 + 1] = yVis;
+    visualPos[vIdx * 3 + 2] = -deckHalfZ;
+
+    visualPos[(vIdx + 1) * 3] = dx;
+    visualPos[(vIdx + 1) * 3 + 1] = yVis;
+    visualPos[(vIdx + 1) * 3 + 2] = deckHalfZ;
+
+    physPos[vIdx * 3] = dx;
+    physPos[vIdx * 3 + 1] = yPhys;
+    physPos[vIdx * 3 + 2] = -deckHalfZ;
+
+    physPos[(vIdx + 1) * 3] = dx;
+    physPos[(vIdx + 1) * 3 + 1] = yPhys;
+    physPos[(vIdx + 1) * 3 + 2] = deckHalfZ;
+
+    const uCoord = frac * 11.0;
+    uvs[vIdx * 2] = 0;
+    uvs[vIdx * 2 + 1] = uCoord;
+    uvs[(vIdx + 1) * 2] = 1;
+    uvs[(vIdx + 1) * 2 + 1] = uCoord;
+
+    if (i < segs) {
+      const a = vIdx;
+      const b = vIdx + 1;
+      const c = vIdx + 2;
+      const d = vIdx + 3;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  const deckVisualGeo = new THREE.BufferGeometry();
+  deckVisualGeo.setAttribute('position', new THREE.BufferAttribute(visualPos, 3));
+  deckVisualGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  deckVisualGeo.setIndex(indices);
+  deckVisualGeo.computeVertexNormals();
+  deckVisualGeo.computeBoundingBox();
+  deckVisualGeo.computeBoundingSphere();
+
+  const structureBoxes: VoxelBox[] = [];
+  const pillarColliders: { x: number; y: number; z: number; hx: number; hy: number; hz: number }[] = [];
+  const lanternCoords: [number, number, number][] = [];
+
+  const railZ = ov.width * 0.5 + 0.08;
+  const railSegCount = 38;
+  const spanHalf = ov.flatHalfSpan + ov.rampSpan;
+
+  for (let i = 0; i < railSegCount; i++) {
+    const dx = -spanHalf + ((i + 0.5) / railSegCount) * (spanHalf * 2);
+    const yDeck = Math.max(0, evalOverpassHeight(dx));
+    const segLen = (spanHalf * 2) / railSegCount + 0.18;
+
+    // Viaduct concrete spine beneath elevated deck
+    if (yDeck > 0.35) {
+      structureBoxes.push({
+        x: dx,
+        y: yDeck - 0.18,
+        z: 0,
+        w: segLen,
+        h: 0.32,
+        d: ov.width - 0.16,
+        color: '#475569',
+      });
+    }
+
+    // Raised F1 Red & White barrier walls along both edges of viaduct
+    for (const side of [-1, 1]) {
+      const rz = side * railZ;
+      structureBoxes.push({
+        x: dx,
+        y: yDeck + 0.32,
+        z: rz,
+        w: segLen,
+        h: 0.64,
+        d: 0.42,
+        color: i % 2 === 0 ? '#E10600' : '#F8FAFC',
+      });
+      structureBoxes.push({
+        x: dx,
+        y: yDeck + 0.7,
+        z: rz,
+        w: segLen,
+        h: 0.12,
+        d: 0.5,
+        color: '#D4AF37',
+      });
+    }
+
+    // Crisp gold center dashes along viaduct deck
+    if (i % 2 === 1 && Math.abs(dx) < spanHalf - 1.5) {
+      structureBoxes.push({
+        x: dx,
+        y: yDeck + 0.045,
+        z: 0,
+        w: 1.05,
+        h: 0.02,
+        d: 0.32,
+        color: '#FACC15',
+      });
+    }
+  }
+
+  // Twin pier pairs strictly OUTSIDE underpass lane width ([-4.6..+4.6]) at dx = +/-10.5 and +/-21.0
+  for (const px of [-21, -10.5, 10.5, 21]) {
+    const yTop = evalOverpassHeight(px) - 0.25;
+    if (yTop < 0.7) continue;
+    for (const side of [-1, 1]) {
+      const pz = side * (railZ - 0.45);
+      structureBoxes.push({
+        x: px,
+        y: yTop * 0.5,
+        z: pz,
+        w: 0.95,
+        h: yTop + 0.4,
+        d: 0.95,
+        color: '#CBD5E1',
+      });
+      pillarColliders.push({
+        x: ov.x + px,
+        y: yTop * 0.5,
+        z: ov.z + pz,
+        hx: 0.52,
+        hy: yTop * 0.5 + 0.25,
+        hz: 0.52,
+      });
+    }
+    structureBoxes.push({
+      x: px,
+      y: yTop - 0.1,
+      z: 0,
+      w: 0.9,
+      h: 0.42,
+      d: ov.width + 0.2,
+      color: '#64748B',
+    });
+  }
+
+  // Scuderia crest portal overhead banner at dx = 0
+  for (const side of [-1, 1]) {
+    const pz = side * (railZ + 0.12);
+    structureBoxes.push(
+      { x: 0, y: ov.crestHeight + 1.85, z: pz, w: 0.65, h: 3.7, d: 0.65, color: '#F8FAFC' },
+      { x: 0, y: ov.crestHeight + 3.85, z: pz, w: 0.75, h: 0.45, d: 0.75, color: '#D4AF37' },
+    );
+    lanternCoords.push([0, ov.crestHeight + 3.9, pz]);
+  }
+  structureBoxes.push({
+    x: 0,
+    y: ov.crestHeight + 3.45,
+    z: 0,
+    w: 0.48,
+    h: 0.78,
+    d: ov.width + 0.9,
+    color: '#E10600',
+  });
+
+  return {
+    deckVisualGeo,
+    trimeshPositions: physPos,
+    trimeshIndices: new Uint32Array(indices),
+    structureGeo: buildVoxelGeometry(structureBoxes),
+    pillarColliders,
+    lanternCoords,
+  };
+}
+
+function isNearPullOffBay(x: number, z: number): boolean {
   for (const b of PULL_OFF_BAYS) {
     if (
       Math.abs(x - b.x) < b.w * 0.55 + 1.2 &&
@@ -409,6 +590,14 @@ function isNearPullOffBayOrRoundabout(x: number, z: number): boolean {
     }
   }
   return false;
+}
+
+function isNearOverpassApron(x: number, z: number): boolean {
+  return (
+    Math.abs(z - F1_OVERPASS.z) < F1_OVERPASS.width * 0.58 &&
+    Math.abs(x - F1_OVERPASS.x) > 8 &&
+    Math.abs(x - F1_OVERPASS.x) < F1_OVERPASS.length * 0.56
+  );
 }
 
 function isNearOtherSpine(x: number, z: number, ownId: string): boolean {
@@ -423,8 +612,8 @@ function isNearOtherSpine(x: number, z: number, ownId: string): boolean {
 }
 
 /**
- * Generates raised concrete road curbs & red/white apex kerbs along curved splines
- * and the central roundabout, automatically omitting junctions, bridges & bays.
+ * Generates dual-character raised curbs & Scuderia F1 red/white apex kerbs
+ * along curved splines while keeping junctions, bays, bridges & overpass aprons clear.
  */
 export function buildCurbsAndKerbs(): {
   curbGeo: THREE.BufferGeometry;
@@ -456,18 +645,17 @@ export function buildCurbsAndKerbs(): {
       dashAccum += segLen;
       if (dashAccum >= 3.8) {
         dashAccum = 0;
-        const rDist = Math.hypot(mx - ROUNDABOUT_CENTER[0], mz - ROUNDABOUT_CENTER[1]);
-        const nearVijay = Math.abs(mx) < 6 && Math.abs(mz - 44) < 3.5;
-        const nearTrap = Math.abs(mx) < 6 && Math.abs(mz - 22) < 2.8;
-        const nearNiit = Math.abs(mx) < 12 && mz < -51;
-        const nearSpawn = Math.abs(mx) < 6 && mz > 60;
+        const nearStartZone = Math.abs(mx - 2) < 5 && mz > 46 && mz < 76;
+        const nearSpeedTrap = Math.abs(mx - 2) < 5 && Math.abs(mz - 24) < 3.2;
+        const nearTimelineRails = Math.abs(mx - 34) < 4.5 && mz > -4 && mz < 54;
+        const nearNiit = mx > 12 && mx < 54 && mz < -64;
         if (
-          rDist > ROUNDABOUT_OUTER_R + 1 &&
-          !nearVijay &&
-          !nearTrap &&
+          !nearStartZone &&
+          !nearSpeedTrap &&
+          !nearTimelineRails &&
           !nearNiit &&
-          !nearSpawn &&
-          !isOnBridge(mx, mz)
+          !isOnBridge(mx, mz) &&
+          distanceToRoad(mx, mz) <= 0
         ) {
           dashes.push({ x: mx, z: mz, rotY: angle });
         }
@@ -494,21 +682,21 @@ export function buildCurbsAndKerbs(): {
         const cz = mz + nz * halfW * side;
         if (
           isOnBridge(cx, cz) ||
-          isNearPullOffBayOrRoundabout(cx, cz) ||
+          isNearPullOffBay(cx, cz) ||
+          isNearOverpassApron(cx, cz) ||
           isNearOtherSpine(cx, cz, curve.id)
         ) {
           continue;
         }
-        if (curve.id === 'niit-east') continue;
 
-        if (isCorner) {
+        if (isCorner && curve.isF1Circuit) {
           kerbBoxes.push({
             x: cx,
             y: 0.045,
             z: cz,
-            w: 0.56,
+            w: 0.62,
             h: 0.07,
-            d: 0.56,
+            d: 0.62,
             color: i % 2 === 0 ? '#E10600' : '#FFFFFF',
           });
         } else {
@@ -519,50 +707,11 @@ export function buildCurbsAndKerbs(): {
             w: 0.42,
             h: 0.08,
             d: 0.42,
-            color: '#D8DCE3',
+            color: curve.isF1Circuit ? '#D8DCE3' : '#E8DAC3',
           });
         }
       }
     }
-  }
-
-  const innerSegs = 28;
-  for (let i = 0; i < innerSegs; i++) {
-    const a = (i / innerSegs) * Math.PI * 2;
-    const kx = ROUNDABOUT_CENTER[0] + Math.cos(a) * (ROUNDABOUT_INNER_R - 0.35);
-    const kz = ROUNDABOUT_CENTER[1] + Math.sin(a) * (ROUNDABOUT_INNER_R - 0.35);
-    kerbBoxes.push({
-      x: kx,
-      y: 0.05,
-      z: kz,
-      w: 0.85,
-      h: 0.08,
-      d: 0.85,
-      color: i % 2 === 0 ? '#E10600' : '#FFFFFF',
-    });
-  }
-
-  const outerSegs = 48;
-  for (let i = 0; i < outerSegs; i++) {
-    const a = (i / outerSegs) * Math.PI * 2;
-    const kx = ROUNDABOUT_CENTER[0] + Math.cos(a) * (ROUNDABOUT_OUTER_R + 0.35);
-    const kz = ROUNDABOUT_CENTER[1] + Math.sin(a) * (ROUNDABOUT_OUTER_R + 0.35);
-    if (
-      Math.abs(kx) < 5.0 ||
-      Math.abs(kz - ROUNDABOUT_CENTER[1]) < 6.0 ||
-      distanceToRoad(kx, kz) < -0.5
-    ) {
-      continue;
-    }
-    kerbBoxes.push({
-      x: kx,
-      y: 0.05,
-      z: kz,
-      w: 0.82,
-      h: 0.08,
-      d: 0.82,
-      color: i % 2 === 0 ? '#E10600' : '#FFFFFF',
-    });
   }
 
   return {

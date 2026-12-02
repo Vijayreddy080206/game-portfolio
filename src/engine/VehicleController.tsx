@@ -8,19 +8,25 @@ import {
 } from '@react-three/rapier';
 import {
   BOWLING_CENTER,
+  CHAMPIONSHIP_TROPHIES,
   LANDMARKS,
+  NEURAL_MATRIX_CENTER,
   PIT_SWAP_COORDS,
   SPAWN_COORDS,
   SPEED_TRAP_COORDS,
+  START_FINISH_COORDS,
+  TIMELINE_MILESTONES,
 } from '../data/journeyData';
+import { SECTOR_GATES } from '../world/interactive/ExperienceZones';
 import {
   BOOST_STRIPS,
+  F1_OVERPASS,
   INNER_LAGOONS,
-  ROUNDABOUT_CENTER,
   STUNT_RAMPS,
   WATER_LEVEL,
   distanceToRoad,
   getBridgeDeckProfile,
+  getOverpassProfile,
   getTerrainHeight,
   signedDistanceToWater,
 } from '../world/islandLayout';
@@ -28,13 +34,15 @@ import { useWorldStore } from '../store/useWorldStore';
 import {
   cameraBumpState,
   clearDriveInput,
+  confettiBurstState,
   driveInput,
   introCameraState,
+  launchControlState,
   liveVehiclePose,
   shockwaveState,
   type DriveSurfaceType,
 } from './inputState';
-import { soundEngine } from './SoundEngine';
+import { computeGearboxTelemetry, soundEngine } from './SoundEngine';
 import { VoxelDucati } from '../world/vehicles/VoxelDucati';
 import { VoxelF1Car } from '../world/vehicles/VoxelF1Car';
 
@@ -42,35 +50,47 @@ const _quat = new THREE.Quaternion();
 const _axisY = new THREE.Vector3(0, 1, 0);
 const _camTarget = new THREE.Vector3();
 const _camLook = new THREE.Vector3();
-const _introStartPos = new THREE.Vector3(46, 44, 112);
-const _introStartLook = new THREE.Vector3(0, 3, 6);
+const _introStartPos = new THREE.Vector3(56, 48, 126);
+const _introStartLook = new THREE.Vector3(0, 3, 12);
 const LOCKED_ROTATIONS: [boolean, boolean, boolean] = [false, false, false];
 
-function getZoneLabel(x: number, z: number, surfaceType: DriveSurfaceType, bridgeName?: string): string {
+function getZoneLabel(
+  x: number,
+  z: number,
+  surfaceType: DriveSurfaceType,
+  bridgeName?: string,
+): string {
+  if (surfaceType === 'overpass') return F1_OVERPASS.name;
   if (surfaceType === 'bridge' && bridgeName) return bridgeName;
   if (surfaceType === 'water') {
     for (const lg of INNER_LAGOONS) {
       if (Math.hypot(x - lg.x, z - lg.z) < 14) {
-        if (lg.id === 'lagoon-sw') return 'South-West Emerald Lagoon';
-        if (lg.id === 'lagoon-east') return 'East Lotus Cove Lagoon';
-        return 'North-West Creek Pool';
+        if (lg.id === 'lagoon-sw') return 'SW Emerald Oasis Lagoon';
+        if (lg.id === 'lagoon-center') return 'Central Explorer Lagoon';
+        return 'SE Coconut Cove Lagoon';
       }
     }
     return 'Turquoise River Shallows';
   }
-  if (z > 52 && Math.abs(x) < 18) return 'Pulivendula South · AP 04';
-  if (z < -48 && Math.abs(x) < 30) return 'Aravalli Campus · NIIT';
-  if (Math.hypot(x - ROUNDABOUT_CENTER[0], z - ROUNDABOUT_CENTER[1]) < 21) {
-    return 'Scuderia F1 Roundabout';
+  if (Math.abs(x - F1_OVERPASS.x) < 8 && Math.abs(z - F1_OVERPASS.z) < 8) {
+    return 'F1 Overpass Underpass Tunnel';
   }
-  if (Math.abs(x) < 12 && z >= 18 && z <= 50) return 'NH-44 Speed Straight';
-  if (Math.hypot(x - BOWLING_CENTER[0], z - (BOWLING_CENTER[1] + 6)) < 16) {
-    return 'Bowling & Dominoes Plaza';
+  if (Math.abs(x - 34) < 7.5 && z >= -5 && z <= 55) {
+    return 'Journey Timeline Boulevard';
   }
-  if (x < -18 && z > 18) return 'South-West Tiffin & Dhaba';
-  if (x < -18 && z <= 18) return 'West GenAI & YT Sector';
-  if (x > 18 && z > 18) return 'East-South Coffee Bend';
-  if (x > 18 && z <= 18) return 'East Wealth & Boutique';
+  if (Math.hypot(x - NEURAL_MATRIX_CENTER[0], z - NEURAL_MATRIX_CENTER[1]) < 12) {
+    return 'West GenAI & Neural Matrix';
+  }
+  if (z > 60 && Math.abs(x - 2) < 18) return 'Pulivendula Grid · AP 04';
+  if (x > 4 && x < 64 && z < -54) return 'Aravalli Campus · NIIT';
+  if (Math.abs(x - 2) < 14 && z >= 14 && z <= 62) return 'NH-44 F1 Home Straight';
+  if (Math.hypot(x - BOWLING_CENTER[0], z - (BOWLING_CENTER[1] + 6)) < 18) {
+    return 'Sanctuary Playground Plaza';
+  }
+  if (x < -20 && z > 18) return 'SW Tiffin & Highway Dhaba';
+  if (x < -20 && z <= 18) return 'NW F1 Chicane & Studio';
+  if (x > 20 && z > 18) return 'SE Filter Coffee Peninsula';
+  if (x > 20 && z <= 18) return 'East Wealth & Boutique';
   return 'NH-44 Scenic Circuit';
 }
 
@@ -93,7 +113,7 @@ function createVehicleShadowTexture(): THREE.CanvasTexture {
 }
 
 export function VehicleController() {
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const bodyRef = useRef<RapierRigidBody>(null);
   const visualGroupRef = useRef<THREE.Group>(null);
   const burstGroupRef = useRef<THREE.Group>(null);
@@ -110,7 +130,7 @@ export function VehicleController() {
   const timeOfDay = useWorldStore((s) => s.timeOfDay);
 
   const vehicleUserData = useMemo(() => ({ isVehicle: true }), []);
-  // Rounded cuboid collider (borderRadius = 0.24) glides effortlessly onto sloped bridges & riverbanks
+  // Rounded cuboid collider (borderRadius = 0.24) glides seamlessly onto bridges & overpass ramps
   const colliderArgs = useMemo<[number, number, number, number]>(
     () =>
       vehicleType === 'f1'
@@ -140,6 +160,8 @@ export function VehicleController() {
   const pitProgressRef = useRef(0);
   const justSwappedOnPitRef = useRef(false);
   const speedTrapCooldownRef = useRef(0);
+  const finishLineCooldownRef = useRef(0);
+  const timelineIdxRef = useRef<number | null>(null);
   const rampCooldownRef = useRef(0);
   const wasAirborneRef = useRef(false);
   const wasInWaterRef = useRef(false);
@@ -151,6 +173,13 @@ export function VehicleController() {
   const burstTimerRef = useRef(0);
   const prevSwapBurstNonceRef = useRef(swapBurstNonce);
   const prevResetNonceRef = useRef(useWorldStore.getState().resetNonce);
+  const prevGamePhaseRef = useRef(useWorldStore.getState().gamePhase);
+
+  // Orbit Photo Cam state
+  const orbitYawRef = useRef(0.72);
+  const orbitPitchRef = useRef(0.46);
+  const orbitDraggingRef = useRef(false);
+  const lastPointerRef = useRef({ x: 0, y: 0 });
 
   const burstDirections = useMemo(
     () =>
@@ -188,6 +217,39 @@ export function VehicleController() {
     }
   }, [openDrawerId, isMapOpen, viewMode]);
 
+  // 360 Orbit Photo Cam pointer drag listener
+  useEffect(() => {
+    const dom = gl.domElement;
+    const onDown = (e: PointerEvent) => {
+      if (useWorldStore.getState().cameraMode !== 'orbit') return;
+      orbitDraggingRef.current = true;
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!orbitDraggingRef.current) return;
+      const dx = e.clientX - lastPointerRef.current.x;
+      const dy = e.clientY - lastPointerRef.current.y;
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      orbitYawRef.current -= dx * 0.008;
+      orbitPitchRef.current = THREE.MathUtils.clamp(
+        orbitPitchRef.current + dy * 0.006,
+        0.16,
+        1.25,
+      );
+    };
+    const onUp = () => {
+      orbitDraggingRef.current = false;
+    };
+    dom.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      dom.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [gl]);
+
   useEffect(() => {
     const unlock = () => {
       soundEngine.unlock();
@@ -220,6 +282,36 @@ export function VehicleController() {
       }
 
       if (state.viewMode === '2d') return;
+
+      // Preloader Controls: Hold W / Space to Rev Engine, Enter to Launch!
+      if (state.gamePhase === 'preloader') {
+        if (e.code === 'KeyW' || e.code === 'ArrowUp' || e.code === 'Space') {
+          if (e.code === 'Space') e.preventDefault();
+          launchControlState.revHeld = true;
+          return;
+        }
+        if (e.code === 'Enter' && state.worldReady) {
+          e.preventDefault();
+          state.triggerLaunchSequence();
+          return;
+        }
+        return;
+      }
+
+      if (e.code === 'KeyC' && !e.repeat) {
+        e.preventDefault();
+        soundEngine.playUiChime();
+        state.cycleCameraMode();
+        const nextMode = useWorldStore.getState().cameraMode;
+        const label =
+          nextMode === 'chase'
+            ? 'F1 Chase Cam (Dynamic Wing Follow)'
+            : nextMode === 'orbit'
+              ? '360° Photo Orbit Cam (Drag Mouse to Inspect)'
+              : 'Diorama Isometric Cam';
+        state.triggerGpRadio(`GP: Camera switched to ${label}.`);
+        return;
+      }
 
       if (e.code === 'KeyM' && !e.repeat) {
         e.preventDefault();
@@ -289,6 +381,11 @@ export function VehicleController() {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (useWorldStore.getState().gamePhase === 'preloader') {
+        if (e.code === 'KeyW' || e.code === 'ArrowUp' || e.code === 'Space') {
+          launchControlState.revHeld = false;
+        }
+      }
       switch (e.code) {
         case 'KeyW':
         case 'ArrowUp':
@@ -316,7 +413,11 @@ export function VehicleController() {
       }
     };
 
-    const onBlur = () => clearDriveInput();
+    const onBlur = () => {
+      clearDriveInput();
+      launchControlState.revHeld = false;
+      orbitDraggingRef.current = false;
+    };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -344,10 +445,33 @@ export function VehicleController() {
     const dt = Math.min(delta, 0.05);
     const store = useWorldStore.getState();
 
+    // Detect transition Preloader -> Launching ("LIGHTS OUT AND AWAY WE GO!")
+    if (prevGamePhaseRef.current === 'preloader' && store.gamePhase === 'launching') {
+      launchControlState.revHeld = false;
+      launchControlState.autoDriveTimer = 1.95;
+      yawRef.current = 0;
+      _quat.setFromAxisAngle(_axisY, 0);
+      body.setRotation(_quat, true);
+      body.setLinvel({ x: 0, y: 0, z: -18 }, true);
+      speedScalarRef.current = 18;
+      confettiBurstState.nonce += 1;
+      confettiBurstState.x = 2;
+      confettiBurstState.y = 1.4;
+      confettiBurstState.z = 60;
+      shockwaveState.nonce += 1;
+      shockwaveState.x = 2;
+      shockwaveState.z = 68;
+      soundEngine.unlock();
+      soundEngine.playLightsOutGo();
+      store.markDriven();
+    }
+    prevGamePhaseRef.current = store.gamePhase;
+
     // Atomic Reset to Spawn
     if (store.resetNonce !== prevResetNonceRef.current) {
       prevResetNonceRef.current = store.resetNonce;
       introCameraState.active = false;
+      launchControlState.autoDriveTimer = 0;
       body.setTranslation(
         { x: SPAWN_COORDS[0], y: SPAWN_COORDS[1], z: SPAWN_COORDS[2] },
         true,
@@ -365,12 +489,16 @@ export function VehicleController() {
       store.triggerGpRadio('GP: Reset to Pulivendula Courtyard (AP 04).');
     }
 
-    // Atomic Teleport (from Map or Quick Jump)
+    // Atomic Teleport (from Satellite Map or Quick Jump)
     if (store.teleportTarget) {
       const [tx, ty, tz] = store.teleportTarget;
       introCameraState.active = false;
+      launchControlState.autoDriveTimer = 0;
       const bp = getBridgeDeckProfile(tx, tz);
-      const safeGroundY = bp ? Math.max(getTerrainHeight(tx, tz), bp.y) : getTerrainHeight(tx, tz);
+      const ov = getOverpassProfile(tx, tz);
+      let safeGroundY = getTerrainHeight(tx, tz);
+      if (bp) safeGroundY = Math.max(safeGroundY, bp.y);
+      if (ov && ty > 2.2) safeGroundY = Math.max(safeGroundY, ov.y);
       body.setTranslation(
         { x: tx, y: Math.max(ty, safeGroundY + 0.72), z: tz },
         true,
@@ -387,12 +515,56 @@ export function VehicleController() {
       store.clearTeleport();
     }
 
+    // Preloader Rev Mode: Stationary engine revving & close-up dramatic grid angle
+    if (store.gamePhase === 'preloader') {
+      const targetRev = launchControlState.revHeld ? 1.0 : 0.0;
+      launchControlState.revLevel = THREE.MathUtils.lerp(
+        launchControlState.revLevel,
+        targetRev,
+        launchControlState.revHeld ? 1 - Math.exp(-3.6 * dt) : 1 - Math.exp(-4.2 * dt),
+      );
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      soundEngine.updatePreloaderRev(launchControlState.revLevel, store.vehicleType);
+
+      if (visualGroupRef.current) {
+        const vib = launchControlState.revLevel * 0.022;
+        visualGroupRef.current.position.y = Math.sin(performance.now() * 0.14) * vib;
+        visualGroupRef.current.rotation.x = launchControlState.revLevel * 0.035;
+      }
+
+      if (store.viewMode === '3d') {
+        const pos = body.translation();
+        _camTarget.set(pos.x + 3.8, pos.y + 3.2, pos.z + 7.6);
+        camera.position.lerp(_camTarget, 1 - Math.exp(-4 * dt));
+        _camLook.set(pos.x, pos.y + 1.8, pos.z - 6.5);
+        camera.lookAt(_camLook);
+      }
+      return;
+    }
+
+    if (store.gamePhase === 'launching') {
+      launchControlState.autoDriveTimer -= dt;
+      if (
+        launchControlState.autoDriveTimer <= 0 ||
+        driveInput.left ||
+        driveInput.right ||
+        driveInput.backward
+      ) {
+        launchControlState.autoDriveTimer = 0;
+        store.completeLaunchSequence();
+      }
+    }
+
+    const isAutoLaunching = store.gamePhase === 'launching' && launchControlState.autoDriveTimer > 0;
+
     const isDrivingPaused =
-      store.viewMode === '2d' ||
-      store.openDrawerId !== null ||
-      store.isMapOpen;
+      !isAutoLaunching &&
+      (store.viewMode === '2d' ||
+        store.openDrawerId !== null ||
+        store.isMapOpen);
 
     if (speedTrapCooldownRef.current > 0) speedTrapCooldownRef.current -= dt;
+    if (finishLineCooldownRef.current > 0) finishLineCooldownRef.current -= dt;
     if (rampCooldownRef.current > 0) rampCooldownRef.current -= dt;
     if (boostPadTimerRef.current > 0) boostPadTimerRef.current -= dt;
     if (boostPadCooldownRef.current > 0) boostPadCooldownRef.current -= dt;
@@ -400,31 +572,51 @@ export function VehicleController() {
     const linvel = body.linvel();
     const pos = body.translation();
 
-    // Only recover from extreme out-of-bounds falls; allow wading smoothly to y = -0.74 seabed!
-    if (pos.y < -3.2 || pos.y > 18) {
+    // Recover only from extreme falls
+    if (pos.y < -3.2 || pos.y > 20) {
       const recY = Math.max(0, getTerrainHeight(pos.x, pos.z)) + 0.72;
       body.setTranslation({ x: pos.x, y: recY, z: pos.z }, true);
       body.setLinvel({ x: linvel.x, y: 0, z: linvel.z }, true);
     }
 
-    // Surface Detection: Grand Bridge Deck vs Terrain / Sloped Bank / Shallow Water
+    // Surface Detection: Bridge Deck vs F1 Overpass Flyover vs Ground / Sloped Bank / Shallow Water
     const bridgeProfile = getBridgeDeckProfile(pos.x, pos.z);
+    const overpassProfile = getOverpassProfile(pos.x, pos.z);
     const terrainH = getTerrainHeight(pos.x, pos.z);
-    const onBridgeTop =
-      bridgeProfile !== null && pos.y >= bridgeProfile.y - 0.05 && terrainH < bridgeProfile.y + 0.15;
 
-    const groundFloor = onBridgeTop && bridgeProfile ? bridgeProfile.y : terrainH;
+    const onBridgeTop =
+      bridgeProfile !== null &&
+      pos.y >= bridgeProfile.y - 0.05 &&
+      terrainH < bridgeProfile.y + 0.15;
+
+    // Crucial Underpass check: Overpass ONLY captures vehicles riding on top of its elevated ramps/deck!
+    const onOverpass =
+      !onBridgeTop &&
+      overpassProfile !== null &&
+      pos.y >= overpassProfile.y - 0.92 &&
+      overpassProfile.y >= -0.02;
+
+    const groundFloor = onBridgeTop && bridgeProfile
+      ? bridgeProfile.y
+      : onOverpass && overpassProfile
+        ? overpassProfile.y
+        : terrainH;
+
     const waterDepth =
-      !onBridgeTop && terrainH < WATER_LEVEL ? WATER_LEVEL - terrainH : 0;
+      !onBridgeTop && !onOverpass && terrainH < WATER_LEVEL
+        ? WATER_LEVEL - terrainH
+        : 0;
     const inWater = waterDepth > 0.05 && pos.y < WATER_LEVEL + 0.56;
     const distToWater = Math.max(0, signedDistanceToWater(pos.x, pos.z));
-    const surfaceType: DriveSurfaceType = onBridgeTop
-      ? 'bridge'
-      : inWater
-        ? 'water'
-        : distanceToRoad(pos.x, pos.z) <= 0.6
-          ? 'asphalt'
-          : 'grass';
+    const surfaceType: DriveSurfaceType = onOverpass
+      ? 'overpass'
+      : onBridgeTop
+        ? 'bridge'
+        : inWater
+          ? 'water'
+          : distanceToRoad(pos.x, pos.z) <= 0.6
+            ? 'asphalt'
+            : 'grass';
 
     // Embedded Boost Strip detection
     if (!isDrivingPaused && boostPadCooldownRef.current <= 0) {
@@ -440,15 +632,16 @@ export function VehicleController() {
     }
 
     const isBoostPadActive = !isDrivingPaused && boostPadTimerRef.current > 0;
-    const forwardInput = isDrivingPaused ? false : driveInput.forward;
+    const forwardInput = isAutoLaunching ? true : isDrivingPaused ? false : driveInput.forward;
     const backwardInput = isDrivingPaused ? false : driveInput.backward;
-    const leftInput = isDrivingPaused ? false : driveInput.left;
-    const rightInput = isDrivingPaused ? false : driveInput.right;
-    const boostInput =
-      !isDrivingPaused &&
-      (isBoostPadActive ||
-        (driveInput.boost && (forwardInput || Math.abs(speedScalarRef.current) > 2)));
-    const brakeInput = isDrivingPaused ? true : driveInput.brake;
+    const leftInput = isAutoLaunching ? false : isDrivingPaused ? false : driveInput.left;
+    const rightInput = isAutoLaunching ? false : isDrivingPaused ? false : driveInput.right;
+    const boostInput = isAutoLaunching
+      ? true
+      : !isDrivingPaused &&
+        (isBoostPadActive ||
+          (driveInput.boost && (forwardInput || Math.abs(speedScalarRef.current) > 2)));
+    const brakeInput = isAutoLaunching ? false : isDrivingPaused ? true : driveInput.brake;
 
     if (boostInput && !boostingRef.current) {
       soundEngine.playBoostWhoosh();
@@ -467,10 +660,9 @@ export function VehicleController() {
     let fwdSpeed = linvel.x * fwdX + linvel.z * fwdZ;
     let latSpeed = linvel.x * rightX + linvel.z * rightZ;
 
-    // Tactile Water Drag when wading in rivers or lagoons (responsive, never trapped)
     const waterDragScale = inWater ? 1 - Math.min(0.28, waterDepth * 0.44) : 1.0;
 
-    const baseMaxSpeed = (store.vehicleType === 'f1' ? 27.5 : 24.0) * waterDragScale;
+    const baseMaxSpeed = (store.vehicleType === 'f1' ? 28.0 : 24.5) * waterDragScale;
     const maxSpeed = isBoostPadActive
       ? baseMaxSpeed * 1.52
       : boostInput
@@ -549,7 +741,7 @@ export function VehicleController() {
 
     speedScalarRef.current = fwdSpeed;
     const kmh = Math.hypot(outVx, outVz) * 3.4;
-    const isAirborne = !onBridgeTop && pos.y > groundFloor + 1.05;
+    const isAirborne = !onBridgeTop && !onOverpass && pos.y > groundFloor + 1.05;
 
     if (inWater && !wasInWaterRef.current && kmh > 10) {
       soundEngine.playWaterSplash(Math.min(1, kmh / 65));
@@ -571,18 +763,19 @@ export function VehicleController() {
       1.18,
     );
 
-    // 2. Visual suspension lean, terrain/bridge slope pitch & contact shadow
+    // 2. Visual suspension lean, terrain/bridge/overpass slope pitch & contact shadow
     if (visualGroupRef.current) {
       const targetRoll =
         steerRaw *
         (store.vehicleType === 'ducati' ? 0.34 : 0.08) *
         THREE.MathUtils.clamp(speedMag / 13, 0, 1);
 
-      // Compute physical slope pitch along forward axis so bike/F1 nose tilts along bridge arches & riverbanks
       let terrainPitch = 0;
       if (!isAirborne) {
         if (onBridgeTop && bridgeProfile) {
           terrainPitch = Math.atan(bridgeProfile.slopeZ * newFwdZ);
+        } else if (onOverpass && overpassProfile) {
+          terrainPitch = Math.atan(overpassProfile.slopeX * newFwdX);
         } else {
           const hAhead = getTerrainHeight(pos.x + newFwdX * 0.7, pos.z + newFwdZ * 0.7);
           const hBehind = getTerrainHeight(pos.x - newFwdX * 0.7, pos.z - newFwdZ * 0.7);
@@ -637,7 +830,9 @@ export function VehicleController() {
         : Math.max(0.18, 0.58 - heightAboveGround * 0.12);
     }
 
-    // 3. Live Pose & Layered Soundscape
+    // 3. Simulated Gearbox RPM + Live Pose + Layered Soundscape
+    const gearbox = computeGearboxTelemetry(kmh, store.vehicleType, boostInput);
+
     liveVehiclePose.x = pos.x;
     liveVehiclePose.y = pos.y;
     liveVehiclePose.z = pos.z;
@@ -645,10 +840,13 @@ export function VehicleController() {
     liveVehiclePose.speedKmh = kmh;
     liveVehiclePose.vx = outVx;
     liveVehiclePose.vz = outVz;
+    liveVehiclePose.rpm = gearbox.rpm;
+    liveVehiclePose.gear = gearbox.gear;
     liveVehiclePose.isDrifting = brakeInput && speedMag > 4 && !inWater;
     liveVehiclePose.isBoosting = boostInput;
     liveVehiclePose.isBoostPadActive = isBoostPadActive;
     liveVehiclePose.isAirborne = isAirborne;
+    liveVehiclePose.onOverpass = onOverpass;
     liveVehiclePose.inWater = inWater;
     liveVehiclePose.waterDepth = waterDepth;
     liveVehiclePose.distToWater = distToWater;
@@ -661,15 +859,29 @@ export function VehicleController() {
       surfaceType,
       distToWater,
       active: store.viewMode === '3d',
+      rpm: gearbox.rpm,
+      gear: gearbox.gear,
+      throttle: forwardInput || backwardInput,
+      braking: brakingRef.current,
     });
 
-    // 4. Camera Swoop Intro (2.2s) -> Smooth Chase Follow + Velocity Look-Ahead + Dynamic FOV
+    // 4. Multi-Camera Modes (Diorama Isometric / F1 Chase Cam / 360 Orbit Photo Cam)
     if (store.viewMode === '3d') {
+      let shakeX = 0;
+      let shakeY = 0;
+      if (cameraBumpState.intensity > 0.005) {
+        shakeX = (Math.random() - 0.5) * cameraBumpState.intensity;
+        shakeY = (Math.random() - 0.5) * cameraBumpState.intensity;
+        cameraBumpState.intensity *= Math.exp(-14 * dt);
+      } else {
+        cameraBumpState.intensity = 0;
+      }
+
       if (introCameraState.active) {
         introCameraState.elapsed += dt;
         const rawT = Math.min(1, introCameraState.elapsed / 2.2);
         const ease = 1 - Math.pow(1 - rawT, 3);
-        _camTarget.set(pos.x + 20, pos.y + 20, pos.z + 20);
+        _camTarget.set(pos.x + 21, pos.y + 21, pos.z + 21);
         camera.position.lerpVectors(_introStartPos, _camTarget, ease);
         _camLook.lerpVectors(
           _introStartLook,
@@ -677,10 +889,49 @@ export function VehicleController() {
           ease,
         );
         camera.lookAt(_camLook);
-        if (rawT >= 1) {
-          introCameraState.active = false;
+        if (rawT >= 1) introCameraState.active = false;
+      } else if (store.cameraMode === 'chase') {
+        const chaseDist = boostInput || isBoostPadActive ? 10.6 : 9.2;
+        const chaseHeight = 3.85;
+        _camTarget.set(
+          pos.x - newFwdX * chaseDist + shakeX,
+          pos.y + chaseHeight + shakeY,
+          pos.z - newFwdZ * chaseDist,
+        );
+        camera.position.lerp(_camTarget, 1 - Math.exp(-7.5 * dt));
+        _camLook.set(
+          pos.x + newFwdX * 7.5,
+          pos.y + 1.3,
+          pos.z + newFwdZ * 7.5,
+        );
+        camera.lookAt(_camLook);
+
+        if (camera instanceof THREE.PerspectiveCamera) {
+          const targetFov = 48 + Math.min(10, (kmh / 120) * 8) + (boostInput ? 4 : 0);
+          if (Math.abs(camera.fov - targetFov) > 0.04) {
+            camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-6 * dt));
+            camera.updateProjectionMatrix();
+          }
+        }
+      } else if (store.cameraMode === 'orbit') {
+        const radius = 12.5;
+        const horiz = Math.cos(orbitPitchRef.current) * radius;
+        const vert = Math.sin(orbitPitchRef.current) * radius;
+        _camTarget.set(
+          pos.x + Math.sin(orbitYawRef.current) * horiz + shakeX,
+          pos.y + 1.2 + vert + shakeY,
+          pos.z + Math.cos(orbitYawRef.current) * horiz,
+        );
+        camera.position.lerp(_camTarget, 1 - Math.exp(-8 * dt));
+        _camLook.set(pos.x, pos.y + 0.9, pos.z);
+        camera.lookAt(_camLook);
+
+        if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - 38) > 0.04) {
+          camera.fov = THREE.MathUtils.lerp(camera.fov, 38, 1 - Math.exp(-6 * dt));
+          camera.updateProjectionMatrix();
         }
       } else {
+        // Diorama 30-deg isometric view
         const zoomScale = store.openDrawerId
           ? 0.78
           : isBoostPadActive
@@ -688,7 +939,7 @@ export function VehicleController() {
             : boostInput
               ? 1.12
               : 1.0;
-        const offset = 20 * zoomScale;
+        const offset = 21 * zoomScale;
         const lookShiftX = store.openDrawerId ? 2.2 : 0;
 
         const targetLeadX = THREE.MathUtils.clamp(outVx * 0.16, -4.2, 4.2);
@@ -697,16 +948,6 @@ export function VehicleController() {
           _camLook.set(targetLeadX, 0, targetLeadZ),
           1 - Math.exp(-5.0 * dt),
         );
-
-        let shakeX = 0;
-        let shakeY = 0;
-        if (cameraBumpState.intensity > 0.005) {
-          shakeX = (Math.random() - 0.5) * cameraBumpState.intensity;
-          shakeY = (Math.random() - 0.5) * cameraBumpState.intensity;
-          cameraBumpState.intensity *= Math.exp(-14 * dt);
-        } else {
-          cameraBumpState.intensity = 0;
-        }
 
         _camTarget.set(
           pos.x + lookAheadRef.current.x + offset + shakeX,
@@ -731,27 +972,103 @@ export function VehicleController() {
                 ? 33.5
                 : 30;
           if (Math.abs(camera.fov - targetFov) > 0.03) {
-            camera.fov = THREE.MathUtils.lerp(
-              camera.fov,
-              targetFov,
-              1 - Math.exp(-6 * dt),
-            );
+            camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-6 * dt));
             camera.updateProjectionMatrix();
           }
         }
       }
     }
 
-    // 5. Speed Trap Detection at [0, 22]
+    // 5. Speed Trap Detection at [2, 24]
     if (
       speedTrapCooldownRef.current <= 0 &&
       Math.abs(pos.x - SPEED_TRAP_COORDS[0]) < 5.2 &&
-      Math.abs(pos.z - SPEED_TRAP_COORDS[1]) < 1.8 &&
+      Math.abs(pos.z - SPEED_TRAP_COORDS[1]) < 2.0 &&
       kmh > 10
     ) {
       speedTrapCooldownRef.current = 1.6;
       store.recordSpeedTrap(kmh);
       soundEngine.playUiChime();
+    }
+
+    // 5B. Live F1 Time-Trial Start/Finish & Sector Splits
+    const nowMs = performance.now();
+    if (
+      finishLineCooldownRef.current <= 0 &&
+      Math.abs(pos.x - START_FINISH_COORDS[0]) < 5.2 &&
+      Math.abs(pos.z - START_FINISH_COORDS[1]) < 2.2 &&
+      kmh > 8
+    ) {
+      finishLineCooldownRef.current = 2.6;
+      const wasActive = store.lapActive;
+      const wasSector3 = wasActive && store.currentSector === 3;
+      const isNewBest = store.startOrCrossFinishLine(nowMs);
+      if (wasSector3) {
+        soundEngine.playLapRecord(isNewBest);
+        if (isNewBest) {
+          confettiBurstState.nonce += 1;
+          confettiBurstState.x = pos.x;
+          confettiBurstState.y = pos.y + 1.2;
+          confettiBurstState.z = pos.z;
+        }
+      } else if (!wasActive) {
+        soundEngine.playUiChime();
+      }
+    }
+
+    if (store.lapActive) {
+      for (const sg of SECTOR_GATES) {
+        if (
+          sg.sector === store.currentSector + 1 &&
+          Math.hypot(pos.x - sg.x, pos.z - sg.z) < 5.6
+        ) {
+          store.recordSectorCrossing(sg.sector, nowMs);
+          const status = useWorldStore.getState().lastSplitToast?.status ?? 'green';
+          soundEngine.playSectorSplit(status);
+          break;
+        }
+      }
+    }
+
+    // 5C. Championship Collectibles Pickup Detection (8 Golden Cups -> Lotus Livery Unlock)
+    for (const trp of CHAMPIONSHIP_TROPHIES) {
+      if (store.collectedTrophies.includes(trp.id)) continue;
+      const ty = trp.hintY ?? Math.max(WATER_LEVEL, getTerrainHeight(trp.x, trp.z));
+      if (
+        Math.hypot(pos.x - trp.x, pos.z - trp.z) < 2.9 &&
+        Math.abs(pos.y - (ty + 0.65)) < 2.4
+      ) {
+        const nextCount = store.collectedTrophies.length + 1;
+        store.collectTrophy(trp.id);
+        soundEngine.playTrophyCollect(nextCount);
+        shockwaveState.nonce += 1;
+        shockwaveState.x = trp.x;
+        shockwaveState.z = trp.z;
+        if (nextCount >= 8) {
+          confettiBurstState.nonce += 1;
+          confettiBurstState.x = pos.x;
+          confettiBurstState.y = pos.y + 1.4;
+          confettiBurstState.z = pos.z;
+        }
+        break;
+      }
+    }
+
+    // 5D. Glowing Journey Timeline Boulevard Proximity Detection
+    let activeTlIdx: number | null = null;
+    for (let i = 0; i < TIMELINE_MILESTONES.length; i++) {
+      const m = TIMELINE_MILESTONES[i];
+      if (Math.hypot(pos.x - m.x, pos.z - m.z) < 4.5) {
+        activeTlIdx = i;
+        break;
+      }
+    }
+    if (activeTlIdx !== timelineIdxRef.current) {
+      timelineIdxRef.current = activeTlIdx;
+      store.setActiveTimelineNode(activeTlIdx);
+      if (activeTlIdx !== null) {
+        soundEngine.playUiChime();
+      }
     }
 
     // 6. Landmark Pull-Off Pads & GP Radio
@@ -810,8 +1127,8 @@ export function VehicleController() {
         soundEngine.playPitSwap();
         store.triggerGpRadio(
           nextVehicle === 'f1'
-            ? 'GP: Pit stop complete! Scuderia F1 Car deployed — hit Shift for DRS!'
-            : 'GP: Pit stop complete! Back on the Rosso Corsa Ducati AP 04 0802.',
+            ? 'GP: Pit stop complete! F1 Car deployed — hit Shift for DRS!'
+            : 'GP: Pit stop complete! Back on the Ducati AP 04 0802.',
         );
       }
     } else {
@@ -846,12 +1163,15 @@ export function VehicleController() {
       telemetryAccumRef.current = 0;
       store.setTelemetry({
         speedKmh: kmh,
+        rpm: gearbox.rpm,
+        gear: gearbox.gear,
         isBoosting: boostInput,
         isBoostPadActive,
         inWater,
         x: pos.x,
         z: pos.z,
         yaw: yawRef.current,
+        nowMs,
       });
       store.setActiveZone(
         getZoneLabel(pos.x, pos.z, surfaceType, bridgeProfile?.bridge.name),

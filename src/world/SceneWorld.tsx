@@ -17,6 +17,7 @@ import { TechLandmarks } from './landmarks/TechLandmarks';
 import { FoodPitStops } from './landmarks/FoodPitStops';
 import { NiitVolleyballArena } from './landmarks/NiitVolleyballArena';
 import { ProjectBillboards } from './landmarks/ProjectBillboards';
+import { ExperienceZones } from './interactive/ExperienceZones';
 
 // Warm Golden-Afternoon Studio Lighting with rich violet-indigo bounce (never muddy grey/black)
 const DAY_PALETTE = {
@@ -94,7 +95,7 @@ function VoxelClouds() {
     const dt = Math.min(delta, 0.05);
     cloudsRef.current.children.forEach((c, idx) => {
       c.position.x += cloudSeeds[idx].speed * dt;
-      if (c.position.x > 115) c.position.x = -115;
+      if (c.position.x > 130) c.position.x = -130;
     });
   });
 
@@ -123,11 +124,11 @@ function FloatingMotes() {
   const meshRef = useRef<THREE.InstancedMesh>(null);
 
   const motes = useMemo(() => {
-    const colors = ['#FFF3C4', '#F29F74', '#E87A64', '#FDE047'];
-    return Array.from({ length: 58 }, (_, i) => ({
-      x: (((i * 73) % 160) - 80),
+    const colors = ['#FFF3C4', '#F29F74', '#E87A64', '#EC4899', '#FDE047'];
+    return Array.from({ length: 78 }, (_, i) => ({
+      x: (((i * 73) % 210) - 105),
       y: 1.8 + (i % 7) * 1.1,
-      z: (((i * 137) % 160) - 80),
+      z: (((i * 137) % 210) - 105),
       speedY: 0.14 + (i % 5) * 0.05,
       driftX: 0.28 + (i % 4) * 0.12,
       phase: i * 0.7,
@@ -256,7 +257,7 @@ function LightingRig() {
   return (
     <>
       <color ref={bgColorRef} attach="background" args={['#95D6F0']} />
-      <fog ref={fogRef} attach="fog" args={['#FCE8CE', 88, 255]} />
+      <fog ref={fogRef} attach="fog" args={['#FCE8CE', 95, 290]} />
       <primitive object={sunTarget} />
       <ambientLight ref={ambientRef} intensity={0.24} />
       <hemisphereLight
@@ -289,9 +290,9 @@ export function SceneWorld() {
         dpr={[1, 1.5]}
         camera={{
           fov: 30,
-          position: [46, 44, 112],
+          position: [56, 48, 126],
           near: 0.5,
-          far: 480,
+          far: 560,
         }}
         gl={{
           antialias: true,
@@ -308,6 +309,7 @@ export function SceneWorld() {
             <IslandBase />
             <VehicleController />
             <DrivingEffects />
+            <ExperienceZones />
             <SmashableToys />
             <PlaygroundToys />
             <PulivendulaSpawn />

@@ -141,6 +141,8 @@ export function WaterSystem({ depthTexture }: WaterSystemProps) {
     if (leavesRef.current.instanceColor) {
       leavesRef.current.instanceColor.needsUpdate = true;
     }
+    leafGeo.computeBoundingBox();
+    leafGeo.computeBoundingSphere();
     return () => {
       boatGeo.dispose();
       leafGeo.dispose();
@@ -174,20 +176,22 @@ export function WaterSystem({ depthTexture }: WaterSystemProps) {
     uniforms.uDeepColor.value.lerp(_targetDeep, alpha);
     uniforms.uFoamColor.value.lerp(_targetFoam, alpha);
 
-    // Bobbing river boat along wide central bend [-22, -25]
+    // Bobbing river boat gliding around central explorer lagoon [46, -12]
     if (riverBoatRef.current) {
       riverBoatRef.current.position.y = WATER_LEVEL + 0.04 + Math.sin(t * 2.1) * 0.06;
       riverBoatRef.current.rotation.z = Math.sin(t * 1.7) * 0.06;
       riverBoatRef.current.rotation.x = Math.cos(t * 1.4) * 0.04;
-      riverBoatRef.current.position.x = -23.5 + Math.sin(t * 0.28) * 5.2;
+      riverBoatRef.current.position.x = 46 + Math.sin(t * 0.25) * 4.4;
+      riverBoatRef.current.position.z = -12 + Math.cos(t * 0.22) * 3.2;
+      riverBoatRef.current.rotation.y = Math.sin(t * 0.25) * 0.45 + 0.3;
     }
 
-    // Waterfall foam cascade at NE cliff edge [40, -82]
+    // Waterfall foam cascade at East Cliff waterfall outfall [106, 6]
     if (foamGroupRef.current) {
       foamGroupRef.current.children.forEach((c, idx) => {
         const phase = (t * 0.85 + idx * 0.25) % 1;
-        c.position.y = -0.25 - phase * 1.85;
-        c.scale.setScalar(1.1 - phase * 0.45);
+        c.position.y = -0.25 - phase * 1.95;
+        c.scale.setScalar(1.12 - phase * 0.45);
       });
     }
 
@@ -237,10 +241,10 @@ export function WaterSystem({ depthTexture }: WaterSystemProps) {
         />
       </mesh>
 
-      {/* Waterfall Foam Drops at NE Coast Exit [39.5, -83] */}
-      <group ref={foamGroupRef} position={[39.5, WATER_LEVEL + 0.1, -83]}>
-        {[-1.8, -0.6, 0.6, 1.8].map((xOff, idx) => (
-          <mesh key={idx} position={[xOff, -0.6, 0]}>
+      {/* Waterfall Foam Drops at East Coast Exit [106.5, 6.5] */}
+      <group ref={foamGroupRef} position={[106.5, WATER_LEVEL + 0.1, 6.5]}>
+        {[-1.8, -0.6, 0.6, 1.8].map((zOff, idx) => (
+          <mesh key={idx} position={[0, -0.6, zOff]}>
             <boxGeometry args={[0.95, 0.95, 0.95]} />
             <meshStandardMaterial color="#ECFEFF" roughness={0.45} />
           </mesh>
@@ -248,7 +252,7 @@ export function WaterSystem({ depthTexture }: WaterSystemProps) {
       </group>
 
       {/* Bobbing River Boat */}
-      <group ref={riverBoatRef} position={[-23.5, WATER_LEVEL + 0.05, -25]} rotation={[0, 0.25, 0]}>
+      <group ref={riverBoatRef} position={[46, WATER_LEVEL + 0.05, -12]} rotation={[0, 0.25, 0]}>
         <mesh geometry={boatGeo} material={MATTE_VOXEL_MATERIAL} castShadow />
       </group>
 

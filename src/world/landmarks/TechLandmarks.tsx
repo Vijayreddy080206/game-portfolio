@@ -214,8 +214,8 @@ export function TechLandmarks() {
 
   return (
     <group>
-      {/* 1. Hospital Readmission Med-Lab ([-25, -1.3]) */}
-      <group position={[-25, 0, -1.3]} {...clickBind('hospital-ml')}>
+      {/* 1. Hospital Readmission Med-Lab ([-16, -13]) */}
+      <group position={[-16, 0, -13]} {...clickBind('hospital-ml')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[4.2, 2.2, 3.2]} position={[0, 2.2, 0]} />
         </RigidBody>
@@ -244,8 +244,8 @@ export function TechLandmarks() {
         ))}
       </group>
 
-      {/* 2. GenAI Knowledge Dome ([-68.3, -4]) */}
-      <group position={[-68.3, 0, -4]} {...clickBind('genai-rag')}>
+      {/* 2. GenAI Knowledge Dome ([-64, -19.5]) */}
+      <group position={[-64, 0, -19.5]} rotation={[0, -Math.PI / 2, 0]} {...clickBind('genai-rag')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[4.4, 2.6, 4.4]} position={[0, 2.6, 0]} />
         </RigidBody>
@@ -288,8 +288,8 @@ export function TechLandmarks() {
         </mesh>
       </group>
 
-      {/* 3. YouTube Multi-Agent Studio ([-65.3, -44]) */}
-      <group position={[-65.3, 0, -44]} {...clickBind('youtube-agents')}>
+      {/* 3. YouTube Multi-Agent Studio ([-66, -65]) */}
+      <group position={[-66, 0, -65]} {...clickBind('youtube-agents')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[4.2, 2.4, 3.6]} position={[0, 2.4, 0]} />
         </RigidBody>
@@ -319,8 +319,8 @@ export function TechLandmarks() {
         )}
       </group>
 
-      {/* 4. Ionic Pulse Wealth Tower ([70.5, -7.0]) */}
-      <group position={[70.5, 0, -7.0]} {...clickBind('ionic-pulse')}>
+      {/* 4. Ionic Pulse Wealth Tower ([91.5, -32.5]) */}
+      <group position={[91.5, 0, -32.5]} {...clickBind('ionic-pulse')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[3.7, 5.2, 3.7]} position={[0, 5.2, 0]} />
         </RigidBody>
@@ -367,8 +367,8 @@ export function TechLandmarks() {
         </group>
       </group>
 
-      {/* 5. Hoshitha Boutique ([71, -38.5]) */}
-      <group position={[71, 0, -38.5]} {...clickBind('hoshitha-boutique')}>
+      {/* 5. Hoshitha Boutique ([81, -68]) */}
+      <group position={[81, 0, -68]} {...clickBind('hoshitha-boutique')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[4.0, 2.2, 3.4]} position={[0, 2.2, 0]} />
         </RigidBody>

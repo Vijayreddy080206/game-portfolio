@@ -10,9 +10,9 @@ import { soundEngine } from '../../engine/SoundEngine';
 import { liveVehiclePose, shockwaveState } from '../../engine/inputState';
 
 const HURDLE_POSITIONS: [number, number, number][] = [
-  [26, 0, 14],
-  [-15, 0, 36],
-  [38, 0, 14],
+  [48, 0, 14],
+  [-18, 0, 48],
+  [-74, 0, -20],
 ];
 
 const STATIC_USER_DATA = { isStaticObstacle: true };
@@ -382,8 +382,8 @@ export function PlaygroundToys() {
         </group>
       ))}
 
-      {/* North-East Hill Wind Turbine at [76, 0, -52] */}
-      <group position={[76, 0, -52]} rotation={[0, -0.4, 0]}>
+      {/* North-East Headland Wind Turbine at [92, 0, -56] */}
+      <group position={[92, 0, -56]} rotation={[0, -0.5, 0]}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_USER_DATA}>
           <CuboidCollider args={[0.9, 4.5, 0.9]} position={[0, 4.5, 0]} />
         </RigidBody>

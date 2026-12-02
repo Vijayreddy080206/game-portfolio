@@ -7,7 +7,7 @@ export interface DriveInputState {
   brake: boolean;
 }
 
-export type DriveSurfaceType = 'asphalt' | 'grass' | 'bridge' | 'water';
+export type DriveSurfaceType = 'asphalt' | 'grass' | 'bridge' | 'overpass' | 'water';
 
 export const driveInput: DriveInputState = {
   forward: false,
@@ -19,17 +19,20 @@ export const driveInput: DriveInputState = {
 };
 
 export const liveVehiclePose = {
-  x: 0,
+  x: 2,
   y: 0.95,
-  z: 64,
+  z: 70,
   yaw: 0,
   speedKmh: 0,
   vx: 0,
   vz: 0,
+  rpm: 1900,
+  gear: 1,
   isDrifting: false,
   isBoosting: false,
   isBoostPadActive: false,
   isAirborne: false,
+  onOverpass: false,
   inWater: false,
   waterDepth: 0,
   distToWater: 50,
@@ -37,15 +40,28 @@ export const liveVehiclePose = {
 };
 
 export const introCameraState = {
-  active: true,
+  active: false,
   elapsed: 0,
+};
+
+export const launchControlState = {
+  revHeld: false,
+  revLevel: 0,
+  autoDriveTimer: 0,
 };
 
 export const shockwaveState = {
   nonce: 0,
-  x: 0,
-  z: 64,
+  x: 2,
+  z: 70,
   time: -10,
+};
+
+export const confettiBurstState = {
+  nonce: 0,
+  x: 2,
+  y: 1,
+  z: 56,
 };
 
 export const cameraBumpState = {

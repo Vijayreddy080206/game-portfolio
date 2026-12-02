@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL } from '../../engine/voxelBuilder';
 import { useWorldStore } from '../../store/useWorldStore';
+import { launchControlState } from '../../engine/inputState';
 
 interface VehicleVisualProps {
   speedRef: React.MutableRefObject<number>;
@@ -46,6 +47,8 @@ export function VoxelDucati({
   boostingRef,
 }: VehicleVisualProps) {
   const timeOfDay = useWorldStore((s) => s.timeOfDay);
+  const liveryMode = useWorldStore((s) => s.liveryMode);
+  const isLotus = liveryMode === 'lotus';
   const frontAssemblyRef = useRef<THREE.Group>(null);
   const frontWheelRef = useRef<THREE.Mesh>(null);
   const rearWheelRef = useRef<THREE.Mesh>(null);
@@ -54,40 +57,42 @@ export function VoxelDucati({
   const brakeMatRef = useRef<THREE.MeshStandardMaterial>(null);
 
   const { chassisGeo, frontForkGeo, wheelGeo, riderGeo, plateTex } = useMemo(() => {
+    const primary = isLotus ? '#141418' : '#DC0000';
+    const secondary = isLotus ? '#D4AF37' : '#C40000';
+    const stripe = isLotus ? '#FACC15' : '#F8FAFC';
+
     const cGeo = buildVoxelGeometry([
       // Matte carbon trellis frame & engine block
       { x: 0, y: 0.48, z: 0.05, w: 0.42, h: 0.42, d: 1.05, color: '#1E1E24' },
-      { x: 0, y: 0.34, z: 0.56, w: 0.24, h: 0.14, d: 0.72, color: '#27272F' }, // swingarm
+      { x: 0, y: 0.34, z: 0.56, w: 0.24, h: 0.14, d: 0.72, color: '#27272F' },
       // Twin under-seat / side exhausts
-      { x: -0.24, y: 0.42, z: 0.72, w: 0.12, h: 0.14, d: 0.68, color: '#475569' },
-      { x: 0.24, y: 0.42, z: 0.72, w: 0.12, h: 0.14, d: 0.68, color: '#475569' },
-      // Rosso Corsa sculpted tank & side fairings
-      { x: 0, y: 0.82, z: -0.18, w: 0.54, h: 0.34, d: 0.74, color: '#DC0000' },
-      { x: -0.26, y: 0.62, z: -0.24, w: 0.14, h: 0.34, d: 0.58, color: '#C40000' },
-      { x: 0.26, y: 0.62, z: -0.24, w: 0.14, h: 0.34, d: 0.58, color: '#C40000' },
-      // Matte black seat + Rosso Corsa rear tail cowl
+      { x: -0.24, y: 0.42, z: 0.72, w: 0.12, h: 0.14, d: 0.68, color: isLotus ? '#D4AF37' : '#475569' },
+      { x: 0.24, y: 0.42, z: 0.72, w: 0.12, h: 0.14, d: 0.68, color: isLotus ? '#D4AF37' : '#475569' },
+      // Sculpted tank & side fairings
+      { x: 0, y: 0.82, z: -0.18, w: 0.54, h: 0.34, d: 0.74, color: primary },
+      { x: 0, y: 0.995, z: -0.18, w: 0.16, h: 0.03, d: 0.72, color: stripe },
+      { x: -0.26, y: 0.62, z: -0.24, w: 0.14, h: 0.34, d: 0.58, color: secondary },
+      { x: 0.26, y: 0.62, z: -0.24, w: 0.14, h: 0.34, d: 0.58, color: secondary },
+      // Matte black seat + tail cowl
       { x: 0, y: 0.76, z: 0.34, w: 0.38, h: 0.14, d: 0.48, color: '#1E1E24' },
-      { x: 0, y: 0.86, z: 0.72, w: 0.36, h: 0.18, d: 0.44, color: '#DC0000' },
+      { x: 0, y: 0.86, z: 0.72, w: 0.36, h: 0.18, d: 0.44, color: primary },
+      { x: 0, y: 0.96, z: 0.72, w: 0.16, h: 0.03, d: 0.4, color: stripe },
       // Rear fender & plate holder
       { x: 0, y: 0.64, z: 0.98, w: 0.24, h: 0.18, d: 0.14, color: '#1E1E24' },
     ]);
 
     const fGeo = buildVoxelGeometry([
-      // Gold inverted front forks (#D4AF37)
       { x: -0.18, y: 0.58, z: 0, w: 0.09, h: 0.68, d: 0.09, color: '#D4AF37' },
       { x: 0.18, y: 0.58, z: 0, w: 0.09, h: 0.68, d: 0.09, color: '#D4AF37' },
-      // Front Ducati fairing nose + windscreen
-      { x: 0, y: 0.86, z: -0.1, w: 0.48, h: 0.34, d: 0.42, color: '#DC0000' },
+      { x: 0, y: 0.86, z: -0.1, w: 0.48, h: 0.34, d: 0.42, color: primary },
+      { x: 0, y: 0.88, z: -0.32, w: 0.22, h: 0.18, d: 0.04, color: stripe },
       { x: 0, y: 1.07, z: -0.02, w: 0.36, h: 0.16, d: 0.22, color: '#1E293B' },
-      // Handlebars & grips
       { x: 0, y: 0.98, z: 0.1, w: 0.78, h: 0.07, d: 0.08, color: '#1E1E24' },
-      { x: -0.39, y: 0.98, z: 0.1, w: 0.1, h: 0.09, d: 0.1, color: '#DC0000' },
-      { x: 0.39, y: 0.98, z: 0.1, w: 0.1, h: 0.09, d: 0.1, color: '#DC0000' },
-      // Front mudguard
-      { x: 0, y: 0.48, z: -0.06, w: 0.26, h: 0.08, d: 0.34, color: '#DC0000' },
+      { x: -0.39, y: 0.98, z: 0.1, w: 0.1, h: 0.09, d: 0.1, color: secondary },
+      { x: 0.39, y: 0.98, z: 0.1, w: 0.1, h: 0.09, d: 0.1, color: secondary },
+      { x: 0, y: 0.48, z: -0.06, w: 0.26, h: 0.08, d: 0.34, color: primary },
     ]);
 
-    // Voxel wheel with subtle side hub blocks so rotation is visibly crisp
     const wGeo = buildVoxelGeometry([
       { x: 0, y: 0, z: 0, w: 0.24, h: 0.62, d: 0.62, color: '#17171C' },
       { x: 0, y: 0, z: 0, w: 0.26, h: 0.34, d: 0.34, color: '#2F333D' },
@@ -96,18 +101,14 @@ export function VoxelDucati({
     ]);
 
     const rGeo = buildVoxelGeometry([
-      // Rider boots & legs gripping tank
       { x: -0.22, y: 0.56, z: 0.16, w: 0.16, h: 0.42, d: 0.22, color: '#1E1E24' },
       { x: 0.22, y: 0.56, z: 0.16, w: 0.16, h: 0.42, d: 0.22, color: '#1E1E24' },
-      // Racing jacket torso leaning forward
-      { x: 0, y: 1.12, z: 0.14, w: 0.52, h: 0.54, d: 0.34, color: '#DC0000' },
-      { x: 0, y: 1.14, z: 0.16, w: 0.18, h: 0.48, d: 0.36, color: '#F8FAFC' },
-      // Arms reaching clip-ons
+      { x: 0, y: 1.12, z: 0.14, w: 0.52, h: 0.54, d: 0.34, color: primary },
+      { x: 0, y: 1.14, z: 0.16, w: 0.18, h: 0.48, d: 0.36, color: stripe },
       { x: -0.28, y: 1.06, z: -0.22, w: 0.14, h: 0.16, d: 0.52, color: '#1E1E24' },
       { x: 0.28, y: 1.06, z: -0.22, w: 0.14, h: 0.16, d: 0.52, color: '#1E1E24' },
-      // Blocky racing helmet + tinted visor
-      { x: 0, y: 1.56, z: -0.02, w: 0.42, h: 0.42, d: 0.44, color: '#DC0000' },
-      { x: 0, y: 1.76, z: -0.02, w: 0.18, h: 0.06, d: 0.42, color: '#F8FAFC' },
+      { x: 0, y: 1.56, z: -0.02, w: 0.42, h: 0.42, d: 0.44, color: primary },
+      { x: 0, y: 1.76, z: -0.02, w: 0.18, h: 0.06, d: 0.42, color: stripe },
       { x: 0, y: 1.56, z: -0.23, w: 0.34, h: 0.18, d: 0.08, color: '#0F172A' },
     ]);
 
@@ -118,7 +119,7 @@ export function VoxelDucati({
       riderGeo: rGeo,
       plateTex: createPlateTexture(),
     };
-  }, []);
+  }, [isLotus]);
 
   useEffect(() => {
     return () => {
@@ -143,7 +144,7 @@ export function VoxelDucati({
       );
     }
 
-    const boost = boostingRef.current;
+    const boost = boostingRef.current || launchControlState.revLevel > 0.72 || launchControlState.autoDriveTimer > 0;
     const flicker = 0.85 + Math.random() * 0.5;
     if (flameLeftRef.current) {
       flameLeftRef.current.visible = boost;
@@ -236,11 +237,11 @@ export function VoxelDucati({
       {/* Twin Boost Exhaust Flames */}
       <mesh ref={flameLeftRef} position={[-0.24, 0.42, 1.24]} visible={false}>
         <boxGeometry args={[0.12, 0.12, 0.44]} />
-        <meshBasicMaterial color="#38BDF8" />
+        <meshBasicMaterial color={isLotus ? '#FACC15' : '#38BDF8'} />
       </mesh>
       <mesh ref={flameRightRef} position={[0.24, 0.42, 1.24]} visible={false}>
         <boxGeometry args={[0.12, 0.12, 0.44]} />
-        <meshBasicMaterial color="#FB923C" />
+        <meshBasicMaterial color={isLotus ? '#D4AF37' : '#FB923C'} />
       </mesh>
     </group>
   );

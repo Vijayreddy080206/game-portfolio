@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { driveInput, liveVehiclePose, shockwaveState } from './inputState';
+import {
+  confettiBurstState,
+  driveInput,
+  liveVehiclePose,
+  shockwaveState,
+} from './inputState';
 import { WATER_LEVEL, getTerrainHeight } from '../world/islandLayout';
 import { useWorldStore } from '../store/useWorldStore';
 
 const MAX_SKIDS = 260;
-const MAX_PUFFS = 88;
+const MAX_PUFFS = 96;
 const MAX_RIPPLES = 48;
+const MAX_CONFETTI = 160;
 
 interface PuffParticle {
   active: boolean;
@@ -21,6 +27,23 @@ interface PuffParticle {
   life: number;
   size: number;
   gravity: number;
+  color: THREE.Color;
+}
+
+interface ConfettiParticle {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  rx: number;
+  ry: number;
+  vrx: number;
+  vry: number;
+  age: number;
+  life: number;
   color: THREE.Color;
 }
 
@@ -38,24 +61,40 @@ const _smokeColor = new THREE.Color('#E2E8F0');
 const _grassDustColor = new THREE.Color('#C5A374');
 const _boostOrange = new THREE.Color('#FB923C');
 const _boostCyan = new THREE.Color('#22D3EE');
+const _lotusGold = new THREE.Color('#FACC15');
+const _lotusAmber = new THREE.Color('#D4AF37');
 const _splashWhite = new THREE.Color('#ECFEFF');
 const _splashAqua = new THREE.Color('#7DD3FC');
+const _skidDark = new THREE.Color('#111827');
+const _skidGold = new THREE.Color('#D4AF37');
+
+const CONFETTI_PALETTE = [
+  '#E10600',
+  '#FACC15',
+  '#22D3EE',
+  '#4ADE80',
+  '#EC4899',
+  '#FFFFFF',
+];
 
 export function DrivingEffects() {
   const vehicleType = useWorldStore((s) => s.vehicleType);
+  const liveryMode = useWorldStore((s) => s.liveryMode);
 
   const skidMeshRef = useRef<THREE.InstancedMesh>(null);
   const puffMeshRef = useRef<THREE.InstancedMesh>(null);
   const rippleMeshRef = useRef<THREE.InstancedMesh>(null);
+  const confettiMeshRef = useRef<THREE.InstancedMesh>(null);
   const shockRingRef = useRef<THREE.Mesh>(null);
 
   const skidHeadRef = useRef(0);
-  const lastSkidPosRef = useRef({ x: 0, z: 64 });
+  const lastSkidPosRef = useRef({ x: 2, z: 70 });
   const puffAccumRef = useRef(0);
   const puffHeadRef = useRef(0);
   const rippleAccumRef = useRef(0);
   const rippleHeadRef = useRef(0);
   const lastShockNonceRef = useRef(shockwaveState.nonce);
+  const lastConfettiNonceRef = useRef(confettiBurstState.nonce);
   const shockAnimRef = useRef(0);
 
   const puffs = useMemo<PuffParticle[]>(
@@ -77,6 +116,27 @@ export function DrivingEffects() {
     [],
   );
 
+  const confetti = useMemo<ConfettiParticle[]>(
+    () =>
+      Array.from({ length: MAX_CONFETTI }, (_, i) => ({
+        active: false,
+        x: 0,
+        y: -50,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rx: 0,
+        ry: 0,
+        vrx: 5,
+        vry: 6,
+        age: 0,
+        life: 2.2,
+        color: new THREE.Color(CONFETTI_PALETTE[i % CONFETTI_PALETTE.length]),
+      })),
+    [],
+  );
+
   const ripples = useMemo<WaterRipple[]>(
     () =>
       Array.from({ length: MAX_RIPPLES }, () => ({
@@ -92,15 +152,21 @@ export function DrivingEffects() {
 
   useEffect(() => {
     if (skidMeshRef.current) {
+      skidMeshRef.current.geometry.computeBoundingSphere();
       _dummy.position.set(0, -30, 0);
       _dummy.scale.set(0.001, 0.001, 0.001);
       _dummy.updateMatrix();
       for (let i = 0; i < MAX_SKIDS; i++) {
         skidMeshRef.current.setMatrixAt(i, _dummy.matrix);
+        skidMeshRef.current.setColorAt(i, _skidDark);
       }
       skidMeshRef.current.instanceMatrix.needsUpdate = true;
+      if (skidMeshRef.current.instanceColor) {
+        skidMeshRef.current.instanceColor.needsUpdate = true;
+      }
     }
     if (puffMeshRef.current) {
+      puffMeshRef.current.geometry.computeBoundingSphere();
       _dummy.position.set(0, -30, 0);
       _dummy.scale.set(0.001, 0.001, 0.001);
       _dummy.updateMatrix();
@@ -114,6 +180,7 @@ export function DrivingEffects() {
       }
     }
     if (rippleMeshRef.current) {
+      rippleMeshRef.current.geometry.computeBoundingSphere();
       _dummy.position.set(0, -30, 0);
       _dummy.scale.set(0.001, 0.001, 0.001);
       _dummy.updateMatrix();
@@ -122,7 +189,21 @@ export function DrivingEffects() {
       }
       rippleMeshRef.current.instanceMatrix.needsUpdate = true;
     }
-  }, []);
+    if (confettiMeshRef.current) {
+      confettiMeshRef.current.geometry.computeBoundingSphere();
+      _dummy.position.set(0, -30, 0);
+      _dummy.scale.set(0.001, 0.001, 0.001);
+      _dummy.updateMatrix();
+      for (let i = 0; i < MAX_CONFETTI; i++) {
+        confettiMeshRef.current.setMatrixAt(i, _dummy.matrix);
+        confettiMeshRef.current.setColorAt(i, confetti[i].color);
+      }
+      confettiMeshRef.current.instanceMatrix.needsUpdate = true;
+      if (confettiMeshRef.current.instanceColor) {
+        confettiMeshRef.current.instanceColor.needsUpdate = true;
+      }
+    }
+  }, [confetti]);
 
   const spawnPuff = (
     x: number,
@@ -175,21 +256,23 @@ export function DrivingEffects() {
       isBoosting,
       isBoostPadActive,
       isAirborne,
+      onOverpass,
       inWater,
       surfaceType,
     } = liveVehiclePose;
 
+    const isLotus = liveryMode === 'lotus';
     const steeringActive = driveInput.left || driveInput.right;
     const hardTurn = steeringActive && speedKmh > 38;
     const onOffroad = surfaceType === 'grass';
-    const onBridge = surfaceType === 'bridge';
+    const onBridge = surfaceType === 'bridge' || onOverpass;
 
-    // 1. Twin Tire Skidmarks Ring Buffer (dry ground only)
+    // 1. Twin Tire Skidmarks / Championship Gold Trail Ring Buffer
     if (
       !isAirborne &&
       !onBridge &&
       !inWater &&
-      (isDrifting || hardTurn || (isBoosting && speedKmh > 8 && speedKmh < 55))
+      (isDrifting || hardTurn || ((isBoosting || isLotus) && speedKmh > 12))
     ) {
       const dist = Math.hypot(
         x - lastSkidPosRef.current.x,
@@ -223,12 +306,16 @@ export function DrivingEffects() {
           );
           _dummy.updateMatrix();
           skidMeshRef.current.setMatrixAt(idx, _dummy.matrix);
+          skidMeshRef.current.setColorAt(idx, isLotus ? _skidGold : _skidDark);
         }
         skidMeshRef.current.instanceMatrix.needsUpdate = true;
+        if (skidMeshRef.current.instanceColor) {
+          skidMeshRef.current.instanceColor.needsUpdate = true;
+        }
       }
     }
 
-    // 2. Smoke, Offroad Dust, Boost Exhaust & Water Splash Spray Droplets
+    // 2. Smoke, Offroad Dust, Boost/Lotus Gold Exhaust & Water Splash Spray
     puffAccumRef.current += dt;
     if (puffAccumRef.current >= 0.042) {
       puffAccumRef.current = 0;
@@ -263,7 +350,7 @@ export function DrivingEffects() {
           (Math.random() - 0.5) * 1.4,
           0.9 + Math.random() * 0.8,
           (Math.random() - 0.5) * 1.4,
-          _smokeColor,
+          isLotus ? _lotusGold : _smokeColor,
           0.34,
           0.52,
         );
@@ -281,7 +368,7 @@ export function DrivingEffects() {
         );
       }
 
-      if ((isBoosting || isBoostPadActive) && speedKmh > 12) {
+      if ((isBoosting || isBoostPadActive) && speedKmh > 10) {
         spawnPuff(
           x + backX * 1.15 + (Math.random() - 0.5) * 0.25,
           Math.max(y - 0.08, WATER_LEVEL + 0.12),
@@ -289,8 +376,14 @@ export function DrivingEffects() {
           Math.sin(yaw) * 3.4 + (Math.random() - 0.5),
           0.45,
           Math.cos(yaw) * 3.4 + (Math.random() - 0.5),
-          isBoostPadActive || Math.random() > 0.45 ? _boostCyan : _boostOrange,
-          isBoostPadActive ? 0.3 : 0.24,
+          isLotus
+            ? Math.random() > 0.45
+              ? _lotusGold
+              : _lotusAmber
+            : isBoostPadActive || Math.random() > 0.45
+              ? _boostCyan
+              : _boostOrange,
+          isBoostPadActive ? 0.32 : 0.25,
           0.28,
         );
       }
@@ -376,6 +469,64 @@ export function DrivingEffects() {
       }
     }
 
+    // 4. Celebratory Confetti Explosion (Launch & P1 Best Lap)
+    if (confettiBurstState.nonce !== lastConfettiNonceRef.current) {
+      lastConfettiNonceRef.current = confettiBurstState.nonce;
+      for (let i = 0; i < MAX_CONFETTI; i++) {
+        const c = confetti[i];
+        const angle = Math.random() * Math.PI * 2;
+        const horiz = 3.2 + Math.random() * 9.5;
+        c.active = true;
+        c.x = confettiBurstState.x + (Math.random() - 0.5) * 2.5;
+        c.y = confettiBurstState.y + 1.2 + Math.random() * 2.0;
+        c.z = confettiBurstState.z + (Math.random() - 0.5) * 2.5;
+        c.vx = Math.cos(angle) * horiz;
+        c.vy = 6.5 + Math.random() * 7.5;
+        c.vz = Math.sin(angle) * horiz;
+        c.rx = Math.random() * 6;
+        c.ry = Math.random() * 6;
+        c.vrx = (Math.random() - 0.5) * 14;
+        c.vry = (Math.random() - 0.5) * 14;
+        c.age = 0;
+        c.life = 1.7 + Math.random() * 0.9;
+      }
+    }
+
+    if (confettiMeshRef.current) {
+      let cDirty = false;
+      for (let i = 0; i < MAX_CONFETTI; i++) {
+        const c = confetti[i];
+        if (!c.active) continue;
+        cDirty = true;
+        c.age += dt;
+        if (c.age >= c.life || c.y < WATER_LEVEL - 0.3) {
+          c.active = false;
+          _dummy.position.set(0, -30, 0);
+          _dummy.scale.set(0.001, 0.001, 0.001);
+          _dummy.updateMatrix();
+          confettiMeshRef.current.setMatrixAt(i, _dummy.matrix);
+          continue;
+        }
+        c.vy -= 7.4 * dt;
+        c.vx *= 1 - 0.65 * dt;
+        c.vz *= 1 - 0.65 * dt;
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.z += c.vz * dt;
+        c.rx += c.vrx * dt;
+        c.ry += c.vry * dt;
+        const fade = Math.min(1, (1 - c.age / c.life) * 2.4);
+        _dummy.position.set(c.x, c.y, c.z);
+        _dummy.rotation.set(c.rx, c.ry, 0);
+        _dummy.scale.set(0.22 * fade, 0.06 * fade, 0.34 * fade);
+        _dummy.updateMatrix();
+        confettiMeshRef.current.setMatrixAt(i, _dummy.matrix);
+      }
+      if (cDirty) {
+        confettiMeshRef.current.instanceMatrix.needsUpdate = true;
+      }
+    }
+
     if (shockwaveState.nonce !== lastShockNonceRef.current) {
       lastShockNonceRef.current = shockwaveState.nonce;
       shockAnimRef.current = 0.52;
@@ -400,7 +551,7 @@ export function DrivingEffects() {
     <group name="driving-effects">
       <instancedMesh ref={skidMeshRef} args={[undefined, undefined, MAX_SKIDS]} frustumCulled={false}>
         <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial color="#111827" transparent opacity={0.4} depthWrite={false} />
+        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.44} depthWrite={false} />
       </instancedMesh>
 
       <instancedMesh ref={puffMeshRef} args={[undefined, undefined, MAX_PUFFS]} frustumCulled={false}>
@@ -416,6 +567,16 @@ export function DrivingEffects() {
       >
         <ringGeometry args={[0.84, 1.0, 28]} />
         <meshBasicMaterial color="#FFFFFF" transparent opacity={0.72} depthWrite={false} />
+      </instancedMesh>
+
+      <instancedMesh
+        name="confetti-burst"
+        ref={confettiMeshRef}
+        args={[undefined, undefined, MAX_CONFETTI]}
+        frustumCulled={false}
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial roughness={0.55} metalness={0.1} />
       </instancedMesh>
 
       <mesh ref={shockRingRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>

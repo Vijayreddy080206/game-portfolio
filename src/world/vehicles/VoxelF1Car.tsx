@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL } from '../../engine/voxelBuilder';
 import { useWorldStore } from '../../store/useWorldStore';
+import { launchControlState } from '../../engine/inputState';
 
 interface VehicleVisualProps {
   speedRef: React.MutableRefObject<number>;
@@ -18,6 +19,8 @@ export function VoxelF1Car({
   boostingRef,
 }: VehicleVisualProps) {
   const timeOfDay = useWorldStore((s) => s.timeOfDay);
+  const liveryMode = useWorldStore((s) => s.liveryMode);
+  const isLotus = liveryMode === 'lotus';
   const flWheelRef = useRef<THREE.Group>(null);
   const frWheelRef = useRef<THREE.Group>(null);
   const rlWheelRef = useRef<THREE.Mesh>(null);
@@ -28,52 +31,58 @@ export function VoxelF1Car({
   const rainLightRef = useRef<THREE.MeshStandardMaterial>(null);
 
   const { chassisGeo, drsFlapGeo, wheelGeo } = useMemo(() => {
+    const primary = isLotus ? '#141418' : '#DC0000';
+    const sidepod = isLotus ? '#1D1D24' : '#C40000';
+    const accent = isLotus ? '#D4AF37' : '#F8FAFC';
+
     const cGeo = buildVoxelGeometry([
       // Carbon floor & diffuser
       { x: 0, y: 0.16, z: 0.05, w: 1.38, h: 0.09, d: 2.55, color: '#1E1E24' },
       // Front wing assembly (-Z)
-      { x: 0, y: 0.18, z: -1.38, w: 1.88, h: 0.1, d: 0.42, color: '#DC0000' },
+      { x: 0, y: 0.18, z: -1.38, w: 1.88, h: 0.1, d: 0.42, color: isLotus ? '#D4AF37' : primary },
       { x: -0.92, y: 0.28, z: -1.36, w: 0.08, h: 0.24, d: 0.48, color: '#1E1E24' },
       { x: 0.92, y: 0.28, z: -1.36, w: 0.08, h: 0.24, d: 0.48, color: '#1E1E24' },
       // Nose cone & chassis tub
-      { x: 0, y: 0.34, z: -0.92, w: 0.42, h: 0.24, d: 0.92, color: '#DC0000' },
-      { x: 0, y: 0.4, z: 0.04, w: 0.68, h: 0.34, d: 1.48, color: '#DC0000' },
-      // White Scuderia accent stripe
-      { x: 0, y: 0.58, z: -0.68, w: 0.26, h: 0.04, d: 0.56, color: '#F8FAFC' },
-      // Sculpted sidepods
-      { x: -0.54, y: 0.36, z: 0.16, w: 0.42, h: 0.28, d: 1.05, color: '#C40000' },
-      { x: 0.54, y: 0.36, z: 0.16, w: 0.42, h: 0.28, d: 1.05, color: '#C40000' },
+      { x: 0, y: 0.34, z: -0.92, w: 0.42, h: 0.24, d: 0.92, color: primary },
+      { x: 0, y: 0.4, z: 0.04, w: 0.68, h: 0.34, d: 1.48, color: primary },
+      // Championship / Scuderia accent stripes
+      { x: 0, y: 0.58, z: -0.68, w: 0.26, h: 0.04, d: 0.58, color: accent },
+      // Sculpted sidepods + gold pinstripes in Lotus mode
+      { x: -0.54, y: 0.36, z: 0.16, w: 0.42, h: 0.28, d: 1.05, color: sidepod },
+      { x: 0.54, y: 0.36, z: 0.16, w: 0.42, h: 0.28, d: 1.05, color: sidepod },
+      { x: -0.54, y: 0.51, z: 0.16, w: 0.14, h: 0.03, d: 0.98, color: accent },
+      { x: 0.54, y: 0.51, z: 0.16, w: 0.14, h: 0.03, d: 0.98, color: accent },
       // Airbox & engine cover fin
-      { x: 0, y: 0.72, z: 0.36, w: 0.34, h: 0.38, d: 0.86, color: '#DC0000' },
-      { x: 0, y: 0.86, z: 0.68, w: 0.08, h: 0.24, d: 0.64, color: '#1E1E24' },
-      // Black Halo safety bar
-      { x: 0, y: 0.68, z: -0.32, w: 0.1, h: 0.1, d: 0.36, color: '#1E1E24' },
+      { x: 0, y: 0.72, z: 0.36, w: 0.34, h: 0.38, d: 0.86, color: primary },
+      { x: 0, y: 0.86, z: 0.68, w: 0.08, h: 0.24, d: 0.64, color: isLotus ? '#D4AF37' : '#1E1E24' },
+      // Halo safety bar
+      { x: 0, y: 0.68, z: -0.32, w: 0.1, h: 0.1, d: 0.36, color: isLotus ? '#D4AF37' : '#1E1E24' },
       { x: -0.24, y: 0.66, z: -0.06, w: 0.08, h: 0.08, d: 0.48, color: '#1E1E24' },
       { x: 0.24, y: 0.66, z: -0.06, w: 0.08, h: 0.08, d: 0.48, color: '#1E1E24' },
-      // Blocky F1 Driver helmet inside cockpit
+      // Driver helmet
       { x: 0, y: 0.62, z: -0.06, w: 0.32, h: 0.3, d: 0.34, color: '#FACC15' },
       { x: 0, y: 0.64, z: -0.23, w: 0.24, h: 0.12, d: 0.06, color: '#0F172A' },
       // Rear wing endplates & main plane (+Z)
       { x: -0.66, y: 0.62, z: 1.18, w: 0.08, h: 0.72, d: 0.48, color: '#1E1E24' },
       { x: 0.66, y: 0.62, z: 1.18, w: 0.08, h: 0.72, d: 0.48, color: '#1E1E24' },
-      { x: 0, y: 0.76, z: 1.2, w: 1.28, h: 0.09, d: 0.38, color: '#DC0000' },
+      { x: 0, y: 0.76, z: 1.2, w: 1.28, h: 0.09, d: 0.38, color: isLotus ? '#D4AF37' : primary },
       // Suspension arms
       { x: 0, y: 0.28, z: -0.82, w: 1.32, h: 0.07, d: 0.12, color: '#1E1E24' },
       { x: 0, y: 0.28, z: 0.88, w: 1.32, h: 0.07, d: 0.12, color: '#1E1E24' },
     ]);
 
     const dGeo = buildVoxelGeometry([
-      { x: 0, y: 0, z: 0, w: 1.24, h: 0.07, d: 0.22, color: '#F8FAFC' },
+      { x: 0, y: 0, z: 0, w: 1.24, h: 0.07, d: 0.22, color: accent },
     ]);
 
     const wGeo = buildVoxelGeometry([
       { x: 0, y: 0, z: 0, w: 0.34, h: 0.58, d: 0.58, color: '#16161B' },
-      { x: 0, y: 0, z: 0, w: 0.36, h: 0.36, d: 0.36, color: '#E10600' },
+      { x: 0, y: 0, z: 0, w: 0.36, h: 0.36, d: 0.36, color: isLotus ? '#D4AF37' : '#E10600' },
       { x: 0, y: 0, z: 0, w: 0.38, h: 0.22, d: 0.22, color: '#1E1E24' },
     ]);
 
     return { chassisGeo: cGeo, drsFlapGeo: dGeo, wheelGeo: wGeo };
-  }, []);
+  }, [isLotus]);
 
   useEffect(() => {
     return () => {
@@ -109,7 +118,7 @@ export function VoxelF1Car({
     if (rlWheelRef.current) rlWheelRef.current.rotation.x -= spin;
     if (rrWheelRef.current) rrWheelRef.current.rotation.x -= spin;
 
-    const boost = boostingRef.current;
+    const boost = boostingRef.current || launchControlState.revLevel > 0.72 || launchControlState.autoDriveTimer > 0;
     if (drsFlapRef.current) {
       drsFlapRef.current.rotation.x = THREE.MathUtils.lerp(
         drsFlapRef.current.rotation.x,
@@ -213,11 +222,11 @@ export function VoxelF1Car({
       {/* Twin Exhaust Boost Flames */}
       <mesh ref={flameLeftRef} position={[-0.14, 0.32, 1.48]} visible={false}>
         <boxGeometry args={[0.14, 0.12, 0.5]} />
-        <meshBasicMaterial color="#38BDF8" />
+        <meshBasicMaterial color={isLotus ? '#FACC15' : '#38BDF8'} />
       </mesh>
       <mesh ref={flameRightRef} position={[0.14, 0.32, 1.48]} visible={false}>
         <boxGeometry args={[0.14, 0.12, 0.5]} />
-        <meshBasicMaterial color="#FB923C" />
+        <meshBasicMaterial color={isLotus ? '#D4AF37' : '#FB923C'} />
       </mesh>
     </group>
   );

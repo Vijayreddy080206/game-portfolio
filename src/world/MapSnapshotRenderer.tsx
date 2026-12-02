@@ -4,7 +4,7 @@ import { useThree } from '@react-three/fiber';
 import { MAP_EXTENT } from './islandLayout';
 import { useWorldStore } from '../store/useWorldStore';
 
-const SNAPSHOT_SIZE = 1024;
+const SNAPSHOT_SIZE = 1536;
 
 // Precompute accurate linear-to-sRGB lookup table with gentle highlight roll-off
 const LINEAR_TO_SRGB_LUT = (() => {
@@ -26,6 +26,8 @@ export function MapSnapshotRenderer() {
   const { gl, scene } = useThree();
   const timeOfDay = useWorldStore((s) => s.timeOfDay);
   const setMapSnapshotUrl = useWorldStore((s) => s.setMapSnapshotUrl);
+  const setLoadProgress = useWorldStore((s) => s.setLoadProgress);
+  const markWorldReady = useWorldStore((s) => s.markWorldReady);
   const rtRef = useRef<THREE.WebGLRenderTarget | null>(null);
 
   useEffect(() => {
@@ -37,15 +39,19 @@ export function MapSnapshotRenderer() {
       stencilBuffer: false,
     });
     rtRef.current = rt;
+    setLoadProgress(42);
     return () => {
       rt.dispose();
       rtRef.current = null;
     };
-  }, []);
+  }, [setLoadProgress]);
 
   useEffect(() => {
     let cancelled = false;
-    const delay = timeOfDay === 'day' ? 520 : 340;
+    const delay = timeOfDay === 'day' ? 450 : 300;
+    const progressTimer = window.setTimeout(() => {
+      if (!cancelled) setLoadProgress(78);
+    }, 180);
 
     const timer = window.setTimeout(() => {
       if (cancelled || !rtRef.current) return;
@@ -57,20 +63,21 @@ export function MapSnapshotRenderer() {
         MAP_EXTENT,
         -MAP_EXTENT,
         10,
-        260,
+        340,
       );
-      orthoCam.position.set(0, 150, 0);
+      orthoCam.position.set(0, 190, 0);
       orthoCam.up.set(0, 0, -1); // -Z (North) -> Screen Up, +X (East) -> Screen Right
       orthoCam.lookAt(0, 0, 0);
       orthoCam.updateMatrixWorld();
       orthoCam.updateProjectionMatrix();
 
-      // Hide transient elements (player vehicle, clouds, driving FX, air motes) for clean 1-frame capture
+      // Hide transient elements (player vehicle, clouds, driving FX, air motes, preloader confetti)
       const hiddenNames = [
         'player-vehicle-root',
         'voxel-clouds',
         'driving-effects',
         'ambient-motes',
+        'confetti-burst',
       ];
       const restoredVis: { obj: THREE.Object3D; vis: boolean }[] = [];
       for (const n of hiddenNames) {
@@ -134,13 +141,16 @@ export function MapSnapshotRenderer() {
         ctx.putImageData(imgData, 0, 0);
         setMapSnapshotUrl(canvas.toDataURL('image/png'));
       }
+      setLoadProgress(100);
+      markWorldReady();
     }, delay);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(progressTimer);
       window.clearTimeout(timer);
     };
-  }, [gl, scene, timeOfDay, setMapSnapshotUrl]);
+  }, [gl, scene, timeOfDay, setMapSnapshotUrl, setLoadProgress, markWorldReady]);
 
   return null;
 }

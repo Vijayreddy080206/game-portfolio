@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
 import {
   CuboidCollider,
   CylinderCollider,
@@ -14,22 +13,23 @@ import {
 } from '../engine/voxelBuilder';
 import {
   BOWLING_CENTER,
+  CHAMPIONSHIP_TROPHIES,
   DOMINO_CENTER,
   LANDMARKS,
+  NEURAL_MATRIX_CENTER,
   PIT_SWAP_COORDS,
   VOLLEYBALL_CENTER,
 } from '../data/journeyData';
 import {
   BOOST_STRIPS,
   BRIDGES,
+  F1_OVERPASS,
   PULL_OFF_BAYS,
-  ROUNDABOUT_CENTER,
-  ROUNDABOUT_INNER_R,
-  ROUNDABOUT_OUTER_R,
   SAMPLED_NETWORK,
   STUNT_RAMPS,
   distanceToRoad,
   distanceToTrail,
+  evalOverpassHeight,
   getTerrainHeight,
   isFlatPavedArea,
   isOnBridge,
@@ -40,6 +40,7 @@ import { buildTerrainMeshBundle } from './terrainBuilder';
 import {
   buildBridgeMeshBundle,
   buildCurbsAndKerbs,
+  buildOverpassMeshBundle,
   buildRibbonGeometry,
 } from './roadBuilder';
 import { WaterSystem } from './WaterSystem';
@@ -49,33 +50,61 @@ import { soundEngine } from '../engine/SoundEngine';
 const STATIC_OBSTACLE_USER_DATA = { isStaticObstacle: true };
 
 const STREETLIGHT_POSITIONS: [number, number, number][] = [
-  [-5.4, 0, 56],
-  [5.4, 0, 56],
-  [-5.6, 0, 17],
-  [5.6, 0, -10.5],
-  [-45, 0, 49],
-  [44, 0, 46],
-  [-42, 0, -49],
-  [47, 0, -39],
-  [-45, 0, 19],
-  [45, 0, 18],
-  [-5.6, 0, -49],
-  [5.6, 0, -49],
+  [-4.2, 0, 70],
+  [8.2, 0, 70],
+  [-4.2, 0, 36],
+  [8.2, 0, 6],
+  [-38, 0, 10],
+  [-50, 0, -56],
+  [-38, 0, -56],
+  [-74, 0, 34],
+  [39.8, 0, 52],
+  [39.8, 0, 24],
+  [39.8, 0, 2],
+  [85.5, 0, 38],
+  [80.5, 0, -34],
+  [60.5, 0, -68],
+  [12, 0, -64],
+  [-24, 0, -9.8],
+];
+
+const BENCH_POSITIONS: { pos: [number, number]; rotY: number }[] = [
+  { pos: [-51, 47], rotY: 1.35 },
+  { pos: [39, -15], rotY: -1.1 },
+  { pos: [60, 44], rotY: 2.4 },
+  { pos: [14, -74], rotY: 0.2 },
+  { pos: [55, -62], rotY: -2.2 },
 ];
 
 const MILE_MARKERS: { pos: [number, number]; label: string; km: string }[] = [
-  { pos: [5.6, 61], label: 'PULIVENDULA', km: '0 KM' },
-  { pos: [-57.5, 10], label: 'HYDERABAD', km: '380 KM' },
-  { pos: [57.5, -18], label: 'NAGPUR', km: '880 KM' },
-  { pos: [6.0, -47], label: 'NEEMRANA', km: '1850 KM' },
+  { pos: [8.5, 68], label: 'PULIVENDULA', km: '0 KM' },
+  { pos: [-92, 16], label: 'HYDERABAD', km: '420 KM' },
+  { pos: [86, -12], label: 'NAGPUR', km: '960 KM' },
+  { pos: [16, -54], label: 'NEEMRANA', km: '1850 KM' },
+];
+
+const ARAVALLI_MESAS: { x: number; y: number; z: number; w: number; h: number; d: number; color: string }[] = [
+  { x: -24, y: 2.2, z: -91, w: 20, h: 4.4, d: 7.5, color: '#C98252' },
+  { x: -24, y: 5.1, z: -92, w: 12, h: 2.8, d: 5.0, color: '#B46D42' },
+  { x: 38, y: 2.2, z: -90, w: 26, h: 4.4, d: 7.5, color: '#C98252' },
+  { x: 40, y: 5.2, z: -91, w: 15, h: 3.0, d: 5.0, color: '#B46D42' },
+  { x: 41, y: 7.3, z: -91.5, w: 7, h: 2.0, d: 3.6, color: '#D69868' },
 ];
 
 function isOnObstacleExclusion(x: number, z: number): boolean {
-  if (!isPointInsideSilhouette(x, z, 5.2)) return true;
-  if (distanceToRoad(x, z) < 3.4) return true;
+  if (!isPointInsideSilhouette(x, z, 5.4)) return true;
+  if (distanceToRoad(x, z) < 3.6) return true;
   if (distanceToTrail(x, z) < 2.2) return true;
   if (signedDistanceToWater(x, z) < 3.4) return true;
   if (isOnBridge(x, z)) return true;
+
+  // F1 Overpass & Underpass apron buffer
+  if (
+    Math.abs(x - F1_OVERPASS.x) < F1_OVERPASS.length * 0.54 + 3.0 &&
+    Math.abs(z - F1_OVERPASS.z) < F1_OVERPASS.width * 0.65 + 3.2
+  ) {
+    return true;
+  }
 
   for (const b of PULL_OFF_BAYS) {
     if (
@@ -86,20 +115,23 @@ function isOnObstacleExclusion(x: number, z: number): boolean {
     }
   }
 
-  if (Math.hypot(x - ROUNDABOUT_CENTER[0], z - ROUNDABOUT_CENTER[1]) < 15.5) return true;
-  if (Math.abs(x) < 16 && z > 52 && z < 78) return true;
-  if (Math.abs(x) < 14 && z > 15 && z < 50) return true;
-  if (x > -20 && x < 34 && z < -46 && z > -86) return true;
+  // Hero corridors & plazas
+  if (Math.abs(x - 2) < 13 && z > 18 && z < 84) return true;
+  if (Math.abs(x - 34) < 7.2 && z > -6 && z < 56) return true;
+  if (x > 6 && x < 58 && z < -54 && z > -88) return true;
   if (Math.abs(x - VOLLEYBALL_CENTER[0]) < 13 && Math.abs(z - VOLLEYBALL_CENTER[1]) < 10) {
     return true;
   }
-  if (z < -71) return true;
-  if (Math.abs(x - BOWLING_CENTER[0]) < 12 && Math.abs(z - BOWLING_CENTER[1]) < 8.5) {
+  if (Math.abs(x - BOWLING_CENTER[0]) < 11.5 && Math.abs(z - BOWLING_CENTER[1]) < 8.5) {
     return true;
   }
-  if (Math.abs(x - DOMINO_CENTER[0]) < 12 && Math.abs(z - DOMINO_CENTER[1]) < 8.0) {
+  if (Math.abs(x - DOMINO_CENTER[0]) < 11.5 && Math.abs(z - DOMINO_CENTER[1]) < 8.5) {
     return true;
   }
+  if (Math.hypot(x - NEURAL_MATRIX_CENTER[0], z - NEURAL_MATRIX_CENTER[1]) < 11.5) {
+    return true;
+  }
+  if (z < -85) return true;
 
   for (const r of STUNT_RAMPS) {
     if (Math.hypot(x - r.x, z - r.z) < 6.5) return true;
@@ -107,8 +139,11 @@ function isOnObstacleExclusion(x: number, z: number): boolean {
   for (const bs of BOOST_STRIPS) {
     if (Math.hypot(x - bs.x, z - bs.z) < 5.0) return true;
   }
+  for (const trp of CHAMPIONSHIP_TROPHIES) {
+    if (Math.hypot(x - trp.x, z - trp.z) < 4.5) return true;
+  }
 
-  // Strict 7.8u clear buffer around billboards, buildings & trigger bays
+  // Strict clear buffer around landmarks, buildings & billboards
   for (const lm of LANDMARKS) {
     const bx = lm.coords[0] + lm.buildingOffset[0];
     const bz = lm.coords[1] + lm.buildingOffset[1];
@@ -122,30 +157,32 @@ function isOnObstacleExclusion(x: number, z: number): boolean {
   for (const sl of STREETLIGHT_POSITIONS) {
     if (Math.hypot(x - sl[0], z - sl[2]) < 3.4) return true;
   }
+  for (const bn of BENCH_POSITIONS) {
+    if (Math.hypot(x - bn.pos[0], z - bn.pos[1]) < 3.2) return true;
+  }
   for (const mm of MILE_MARKERS) {
     if (Math.hypot(x - mm.pos[0], z - mm.pos[1]) < 3.5) return true;
   }
   return false;
 }
 
-/** Multi-blade tapered grass tuft BufferGeometry (crisp triangular clusters) */
+/** Multi-blade tapered grass tuft BufferGeometry */
 function buildTaperedGrassTuftGeo(): THREE.BufferGeometry {
   const blades = [
-    { ox: 0, oz: 0, rot: 0.1, h: 0.44, tiltX: 0.12, tiltZ: 0.05 },
-    { ox: -0.14, oz: 0.08, rot: 1.2, h: 0.36, tiltX: -0.14, tiltZ: 0.12 },
-    { ox: 0.15, oz: -0.06, rot: 2.3, h: 0.38, tiltX: 0.1, tiltZ: -0.14 },
-    { ox: -0.05, oz: -0.14, rot: 3.4, h: 0.32, tiltX: -0.1, tiltZ: -0.12 },
+    { ox: 0, oz: 0, rot: 0.1, h: 0.46, tiltX: 0.12, tiltZ: 0.05 },
+    { ox: -0.14, oz: 0.08, rot: 1.2, h: 0.38, tiltX: -0.14, tiltZ: 0.12 },
+    { ox: 0.15, oz: -0.06, rot: 2.3, h: 0.4, tiltX: 0.1, tiltZ: -0.14 },
+    { ox: -0.05, oz: -0.14, rot: 3.4, h: 0.34, tiltX: -0.1, tiltZ: -0.12 },
   ];
   const pos: number[] = [];
   const col: number[] = [];
-  const cBase = new THREE.Color('#5C8D3A');
-  const cTip = new THREE.Color('#A7D76B');
+  const cBase = new THREE.Color('#5A8E39');
+  const cTip = new THREE.Color('#ACE06B');
 
   for (const b of blades) {
-    const hw = 0.09;
+    const hw = 0.095;
     const cos = Math.cos(b.rot);
     const sin = Math.sin(b.rot);
-    // Two crossed quads tapered to sharp tip (triangles)
     const p1x = b.ox - cos * hw;
     const p1z = b.oz - sin * hw;
     const p2x = b.ox + cos * hw;
@@ -153,7 +190,6 @@ function buildTaperedGrassTuftGeo(): THREE.BufferGeometry {
     const tx = b.ox + b.tiltX;
     const tz = b.oz + b.tiltZ;
 
-    // Front + Back faces
     pos.push(p1x, 0, p1z, p2x, 0, p2z, tx, b.h, tz);
     pos.push(p2x, 0, p2z, p1x, 0, p1z, tx, b.h, tz);
     col.push(
@@ -166,40 +202,42 @@ function buildTaperedGrassTuftGeo(): THREE.BufferGeometry {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
   return geo;
 }
 
-/** Lush multi-cluster stylized trees (4 Indian biome archetypes, no basic 2-cube trees!) */
+/** 6 Lush Stylized Indian Foliage Tree Archetypes */
 function buildTreeArchetypes(): {
   trunkGeo: THREE.BufferGeometry;
   crownGeo: THREE.BufferGeometry;
 }[] {
-  // 0: Deccan Flame-of-the-Forest (Coral/Terracotta layered canopy + angled limbs)
+  // 0: Gulmohar / Flame-of-the-Forest (Vivid terracotta-orange layered umbrella crown)
   const a0Trunk = buildVoxelGeometry([
     { x: 0, y: 0.9, z: 0, w: 0.52, h: 1.8, d: 0.52, color: '#6E4229' },
     { x: 0.25, y: 2.0, z: 0.1, w: 0.34, h: 0.95, d: 0.34, color: '#6E4229' },
     { x: -0.35, y: 1.8, z: -0.15, w: 0.3, h: 0.75, d: 0.3, color: '#6E4229' },
   ]);
   const a0Crown = buildVoxelGeometry([
-    { x: 0.1, y: 2.85, z: 0.05, w: 2.4, h: 1.25, d: 2.3, color: '#E87A64' },
-    { x: -0.85, y: 2.55, z: -0.45, w: 1.55, h: 1.05, d: 1.5, color: '#D95F4B' },
-    { x: 0.85, y: 2.65, z: 0.55, w: 1.45, h: 0.95, d: 1.45, color: '#F29F74' },
-    { x: 0.05, y: 3.7, z: -0.1, w: 1.6, h: 0.95, d: 1.55, color: '#F7B28B' },
-    { x: -0.2, y: 4.3, z: 0.15, w: 0.95, h: 0.65, d: 0.95, color: '#FFC6A3' },
+    { x: 0.1, y: 2.85, z: 0.05, w: 2.5, h: 1.2, d: 2.4, color: '#EE6330' },
+    { x: -0.85, y: 2.55, z: -0.45, w: 1.6, h: 1.0, d: 1.55, color: '#D94826' },
+    { x: 0.85, y: 2.65, z: 0.55, w: 1.5, h: 0.95, d: 1.5, color: '#FB923C' },
+    { x: 0.05, y: 3.7, z: -0.1, w: 1.65, h: 0.92, d: 1.6, color: '#FDBA74' },
+    { x: -0.2, y: 4.25, z: 0.15, w: 0.95, h: 0.6, d: 0.95, color: '#FED7AA' },
   ]);
 
-  // 1: Sunlit Neem / Sage Meadow Canopy (broad layered green dome)
+  // 1: Sunlit Neem / Banyan Emerald Canopy
   const a1Trunk = buildVoxelGeometry([
     { x: 0, y: 1.0, z: 0, w: 0.58, h: 2.0, d: 0.58, color: '#78482B' },
     { x: -0.42, y: 2.0, z: 0.2, w: 0.32, h: 0.85, d: 0.32, color: '#78482B' },
     { x: 0.4, y: 2.05, z: -0.25, w: 0.32, h: 0.85, d: 0.32, color: '#78482B' },
   ]);
   const a1Crown = buildVoxelGeometry([
-    { x: 0, y: 2.8, z: 0, w: 2.6, h: 1.25, d: 2.5, color: '#74AE4F' },
-    { x: -0.95, y: 2.55, z: 0.45, w: 1.55, h: 1.0, d: 1.55, color: '#5F9942' },
-    { x: 0.9, y: 2.6, z: -0.5, w: 1.5, h: 1.0, d: 1.5, color: '#8CC45B' },
-    { x: 0.1, y: 3.7, z: 0.1, w: 1.75, h: 0.95, d: 1.75, color: '#8CC45B' },
-    { x: -0.15, y: 4.35, z: -0.1, w: 1.05, h: 0.62, d: 1.05, color: '#A3D977' },
+    { x: 0, y: 2.85, z: 0, w: 2.75, h: 1.25, d: 2.65, color: '#539A40' },
+    { x: -0.95, y: 2.55, z: 0.45, w: 1.55, h: 1.0, d: 1.55, color: '#3F8033' },
+    { x: 0.9, y: 2.6, z: -0.5, w: 1.5, h: 1.0, d: 1.5, color: '#74BD52' },
+    { x: 0.1, y: 3.75, z: 0.1, w: 1.8, h: 0.95, d: 1.8, color: '#86CC5D' },
+    { x: -0.15, y: 4.4, z: -0.1, w: 1.05, h: 0.62, d: 1.05, color: '#A3D977' },
   ]);
 
   // 2: Aravalli Golden Amaltas (warm saffron-gold blossoms)
@@ -210,8 +248,8 @@ function buildTreeArchetypes(): {
   const a2Crown = buildVoxelGeometry([
     { x: 0, y: 2.75, z: 0, w: 2.35, h: 1.15, d: 2.35, color: '#E6A73C' },
     { x: 0.78, y: 2.45, z: -0.4, w: 1.45, h: 0.9, d: 1.45, color: '#D68832' },
-    { x: -0.75, y: 2.6, z: 0.45, w: 1.4, h: 0.9, d: 1.4, color: '#F2C15A' },
-    { x: 0.05, y: 3.6, z: -0.05, w: 1.45, h: 0.88, d: 1.45, color: '#F7D070' },
+    { x: -0.75, y: 2.6, z: 0.45, w: 1.4, h: 0.9, d: 1.4, color: '#F59E0B' },
+    { x: 0.05, y: 3.6, z: -0.05, w: 1.45, h: 0.88, d: 1.45, color: '#FCD34D' },
   ]);
 
   // 3: Pulivendula Tall Coconut Palm (graceful stepped leaning trunk + 6 fronds + coconuts)
@@ -251,11 +289,35 @@ function buildTreeArchetypes(): {
   }
   const a3Crown = buildVoxelGeometry(palmBoxes);
 
+  // 4: Royal Bougainvillea Pink/Magenta Flowering Tree
+  const a4Trunk = buildVoxelGeometry([
+    { x: 0, y: 0.85, z: 0, w: 0.46, h: 1.7, d: 0.46, color: '#6E4229' },
+    { x: -0.26, y: 1.8, z: 0.18, w: 0.28, h: 0.85, d: 0.28, color: '#6E4229' },
+  ]);
+  const a4Crown = buildVoxelGeometry([
+    { x: 0, y: 2.55, z: 0, w: 2.25, h: 1.15, d: 2.15, color: '#5D9B45' },
+    { x: 0.72, y: 2.85, z: 0.45, w: 1.45, h: 1.0, d: 1.45, color: '#DB2777' },
+    { x: -0.75, y: 2.75, z: -0.35, w: 1.38, h: 0.95, d: 1.35, color: '#EC4899' },
+    { x: 0.05, y: 3.55, z: -0.08, w: 1.45, h: 0.92, d: 1.45, color: '#F472B6' },
+  ]);
+
+  // 5: Sunlit Silvery-Olive Explorer Grove Tree
+  const a5Trunk = buildVoxelGeometry([
+    { x: 0, y: 0.85, z: 0, w: 0.52, h: 1.7, d: 0.52, color: '#73533C' },
+  ]);
+  const a5Crown = buildVoxelGeometry([
+    { x: 0, y: 2.35, z: 0, w: 2.1, h: 1.1, d: 2.05, color: '#6E9C4B' },
+    { x: 0.65, y: 2.9, z: 0.35, w: 1.25, h: 0.95, d: 1.25, color: '#8BB962' },
+    { x: -0.55, y: 3.1, z: -0.3, w: 1.15, h: 0.9, d: 1.15, color: '#9CC774' },
+  ]);
+
   return [
     { trunkGeo: a0Trunk, crownGeo: a0Crown },
     { trunkGeo: a1Trunk, crownGeo: a1Crown },
     { trunkGeo: a2Trunk, crownGeo: a2Crown },
     { trunkGeo: a3Trunk, crownGeo: a3Crown },
+    { trunkGeo: a4Trunk, crownGeo: a4Crown },
+    { trunkGeo: a5Trunk, crownGeo: a5Crown },
   ];
 }
 
@@ -283,6 +345,32 @@ function createAsphaltTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
+  return tex;
+}
+
+function createTrailTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#DFC496';
+    ctx.fillRect(0, 0, 256, 256);
+    let seed = 13579;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 1400; i++) {
+      ctx.fillStyle =
+        rand() > 0.5 ? 'rgba(255,251,235,0.14)' : 'rgba(146,64,14,0.11)';
+      ctx.fillRect(rand() * 256, rand() * 256, 3, 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
@@ -329,7 +417,7 @@ function createFloorTypographyTexture(
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, 768, 256);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.30)';
     ctx.beginPath();
     ctx.roundRect(16, 24, 736, 208, 26);
     ctx.fill();
@@ -341,13 +429,13 @@ function createFloorTypographyTexture(
     ctx.stroke();
 
     ctx.fillStyle = '#FFFDF7';
-    ctx.font = 'bold 64px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = 'bold 60px "Space Grotesk", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(line1, 384, 102);
 
     ctx.fillStyle = accent;
-    ctx.font = 'bold 34px "JetBrains Mono", monospace';
+    ctx.font = 'bold 31px "JetBrains Mono", monospace';
     ctx.fillText(line2, 384, 174);
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -368,9 +456,9 @@ function createHighwayGantryTexture(text: string): THREE.CanvasTexture {
     ctx.lineWidth = 6;
     ctx.strokeRect(5, 5, 502, 102);
     ctx.fillStyle = '#FFFFFF';
-    let fontSize = 32;
+    let fontSize = 30;
     ctx.font = `bold ${fontSize}px "Space Grotesk", sans-serif`;
-    while (ctx.measureText(text).width > 472 && fontSize > 18) {
+    while (ctx.measureText(text).width > 472 && fontSize > 16) {
       fontSize -= 2;
       ctx.font = `bold ${fontSize}px "Space Grotesk", sans-serif`;
     }
@@ -421,7 +509,6 @@ function createLightGridPadTexture(accent: string): THREE.CanvasTexture {
     ctx.roundRect(12, 12, 232, 232, 28);
     ctx.fill();
 
-    // Fine glowing geometric floor grid inside pad
     ctx.strokeStyle = 'rgba(255,255,255,0.18)';
     ctx.lineWidth = 2;
     for (let g = 44; g <= 212; g += 28) {
@@ -435,7 +522,6 @@ function createLightGridPadTexture(accent: string): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    // Center diamond reticle + bright outer border
     ctx.strokeStyle = accent;
     ctx.lineWidth = 10;
     ctx.beginPath();
@@ -509,8 +595,8 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
-    grad.addColorStop(0, 'rgba(30, 24, 48, 0.40)');
-    grad.addColorStop(0.65, 'rgba(30, 24, 48, 0.16)');
+    grad.addColorStop(0, 'rgba(30, 24, 48, 0.38)');
+    grad.addColorStop(0.65, 'rgba(30, 24, 48, 0.14)');
     grad.addColorStop(1, 'rgba(30, 24, 48, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
@@ -540,8 +626,22 @@ export function IslandBase() {
   const openDrawer = useWorldStore((s) => s.openDrawer);
   const toggleVehicleType = useWorldStore((s) => s.toggleVehicleType);
 
-  const treeTrunkRefs = useRef<(THREE.InstancedMesh | null)[]>([null, null, null, null]);
-  const treeCrownRefs = useRef<(THREE.InstancedMesh | null)[]>([null, null, null, null]);
+  const treeTrunkRefs = useRef<(THREE.InstancedMesh | null)[]>([
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ]);
+  const treeCrownRefs = useRef<(THREE.InstancedMesh | null)[]>([
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ]);
   const treeShadowsRef = useRef<THREE.InstancedMesh>(null);
   const rocksRef = useRef<THREE.InstancedMesh>(null);
   const dashesRef = useRef<THREE.InstancedMesh>(null);
@@ -551,13 +651,14 @@ export function IslandBase() {
   const lampPolesRef = useRef<THREE.InstancedMesh>(null);
   const lampBulbsRef = useRef<THREE.InstancedMesh>(null);
   const bridgeLanternsRef = useRef<THREE.InstancedMesh>(null);
-  const flagsRef = useRef<THREE.Group>(null);
+  const benchesRef = useRef<THREE.InstancedMesh>(null);
 
   const terrainBundle = useMemo(() => buildTerrainMeshBundle(), []);
 
-  const { asphaltTex, paverTex, boostTex, shadowTex } = useMemo(
+  const { asphaltTex, trailTex, paverTex, boostTex, shadowTex } = useMemo(
     () => ({
       asphaltTex: createAsphaltTexture(),
+      trailTex: createTrailTexture(),
       paverTex: createStonePaverTexture(),
       boostTex: createBoostChevronTexture(),
       shadowTex: createContactShadowTexture(),
@@ -567,52 +668,41 @@ export function IslandBase() {
 
   const {
     roadGeos,
+    trailGeos,
     curbGeo,
     kerbGeo,
     dashes,
     bridgeBundles,
+    overpassBundle,
     aravalliGeo,
-    roundaboutCenterGeo,
     gantryGeo,
   } = useMemo(() => {
     const rGeos = SAMPLED_NETWORK.curves.map((c) =>
       buildRibbonGeometry(c.pts, c.width, 0.022, 0.08, true),
     );
+    const tGeos = SAMPLED_NETWORK.trails.map((tr) =>
+      buildRibbonGeometry(tr.pts, tr.width, 0.014, 0.14, true),
+    );
     const { curbGeo: cGeo, kerbGeo: kGeo, dashes: dList } = buildCurbsAndKerbs();
     const bBundles = BRIDGES.map((b) => buildBridgeMeshBundle(b));
-
-    const arBoxes: VoxelBox[] = [
-      { x: -58, y: 2.2, z: -77, w: 28, h: 4.4, d: 9, color: '#C98252' },
-      { x: -58, y: 5.2, z: -79, w: 18, h: 3.2, d: 6, color: '#B46D42' },
-      { x: -58, y: 7.4, z: -80, w: 9, h: 2.2, d: 4.5, color: '#D69868' },
-      { x: -32, y: 1.8, z: -79, w: 22, h: 3.6, d: 8, color: '#C98252' },
-      { x: -32, y: 4.2, z: -80, w: 12, h: 2.6, d: 5, color: '#B46D42' },
-      { x: 58, y: 2.2, z: -77, w: 26, h: 4.4, d: 9, color: '#C98252' },
-      { x: 60, y: 5.2, z: -79, w: 16, h: 3.2, d: 6, color: '#B46D42' },
-      { x: 62, y: 7.5, z: -80, w: 8, h: 2.4, d: 4.5, color: '#D69868' },
-    ];
-
-    const rbBoxes: VoxelBox[] = [
-      { x: 0, y: 0.15, z: 0, w: 7.4, h: 0.3, d: 7.4, color: '#7EAC50' },
-      { x: 0, y: 0.45, z: 0, w: 4.2, h: 0.45, d: 4.2, color: '#D8DCE3' },
-      { x: 0, y: 0.9, z: 0, w: 2.2, h: 0.6, d: 2.2, color: '#DC0000' },
-    ];
+    const ovBundle = buildOverpassMeshBundle();
 
     const gnBoxes: VoxelBox[] = [
-      { x: -5.2, y: 2.4, z: 0, w: 0.45, h: 4.8, d: 0.45, color: '#334155' },
-      { x: 5.2, y: 2.4, z: 0, w: 0.45, h: 4.8, d: 0.45, color: '#334155' },
-      { x: 0, y: 4.65, z: 0, w: 11.0, h: 0.45, d: 0.45, color: '#334155' },
+      { x: -5.4, y: 2.4, z: 0, w: 0.45, h: 4.8, d: 0.45, color: '#334155' },
+      { x: 5.4, y: 2.4, z: 0, w: 0.45, h: 4.8, d: 0.45, color: '#334155' },
+      { x: 0, y: 4.65, z: 0, w: 11.4, h: 0.45, d: 0.45, color: '#334155' },
       { x: 0, y: 4.65, z: 0, w: 7.6, h: 1.55, d: 0.55, color: '#064E3B' },
     ];
 
     return {
       roadGeos: rGeos,
+      trailGeos: tGeos,
       curbGeo: cGeo,
       kerbGeo: kGeo,
       dashes: dList,
       bridgeBundles: bBundles,
-      aravalliGeo: buildVoxelGeometry(arBoxes),
-      roundaboutCenterGeo: buildVoxelGeometry(rbBoxes),
+      overpassBundle: ovBundle,
+      aravalliGeo: buildVoxelGeometry(ARAVALLI_MESAS),
       gantryGeo: buildVoxelGeometry(gnBoxes),
     };
   }, []);
@@ -624,10 +714,31 @@ export function IslandBase() {
         out.push([bb.bridge.x + lx, ly, bb.bridge.z + lz]);
       });
     });
+    overpassBundle.lanternCoords.forEach(([lx, ly, lz]) => {
+      out.push([F1_OVERPASS.x + lx, ly, F1_OVERPASS.z + lz]);
+    });
     return out;
-  }, [bridgeBundles]);
+  }, [bridgeBundles, overpassBundle]);
 
-  // Multi-archetype Trees, Boulders, Tapered Grass Tufts, Reeds & Wildflowers
+  // Stepped rail barrier segments for F1 Overpass (positioned strictly ABOVE ground underpass headroom!)
+  const overpassRailColliders = useMemo(() => {
+    const segs: { x: number; y: number; z: number; hy: number; hx: number }[] = [];
+    const span = F1_OVERPASS.flatHalfSpan + F1_OVERPASS.rampSpan;
+    const step = 4.0;
+    for (let dx = -span + step * 0.5; dx <= span - step * 0.5; dx += step) {
+      const yDeck = Math.max(0.25, evalOverpassHeight(dx));
+      segs.push({
+        x: dx,
+        y: yDeck + 0.52,
+        z: F1_OVERPASS.width * 0.5 + 0.08,
+        hx: step * 0.52,
+        hy: 0.48,
+      });
+    }
+    return segs;
+  }, []);
+
+  // Multi-archetype Trees, Boulders, Tapered Grass Tufts, Reeds, Wildflowers & Benches
   const {
     treeArchetypes,
     treesByType,
@@ -640,6 +751,7 @@ export function IslandBase() {
     lampPoleGeo,
     lampBulbGeo,
     bridgeBulbGeo,
+    benchGeo,
     rockData,
     tuftData,
     reedData,
@@ -662,23 +774,35 @@ export function IslandBase() {
     ]);
     const flGeo = buildVoxelGeometry([
       { x: 0, y: 0.12, z: 0, w: 0.09, h: 0.24, d: 0.09, color: '#6E9F45' },
-      { x: 0, y: 0.28, z: 0, w: 0.26, h: 0.12, d: 0.26, color: '#FFFFFF' },
+      { x: 0, y: 0.28, z: 0, w: 0.28, h: 0.14, d: 0.28, color: '#FFFFFF' },
     ]);
     const lpGeo = buildVoxelGeometry([
       { x: 0, y: 0.2, z: 0, w: 0.45, h: 0.4, d: 0.45, color: '#334155' },
       { x: 0, y: 2.2, z: 0, w: 0.24, h: 4.0, d: 0.24, color: '#1E293B' },
       { x: 0, y: 4.25, z: 0, w: 0.85, h: 0.2, d: 0.45, color: '#334155' },
     ]);
+    const bnGeo = buildVoxelGeometry([
+      { x: -0.82, y: 0.24, z: 0, w: 0.14, h: 0.48, d: 0.56, color: '#334155' },
+      { x: 0.82, y: 0.24, z: 0, w: 0.14, h: 0.48, d: 0.56, color: '#334155' },
+      { x: 0, y: 0.48, z: 0.04, w: 1.85, h: 0.12, d: 0.56, color: '#B45309' },
+      { x: 0, y: 0.82, z: -0.24, w: 1.85, h: 0.36, d: 0.1, color: '#D97706' },
+    ]);
     const lbGeo = new THREE.BoxGeometry(0.55, 0.16, 0.36);
+    lbGeo.computeBoundingBox();
+    lbGeo.computeBoundingSphere();
     const bbGeo = new THREE.BoxGeometry(0.38, 0.34, 0.38);
+    bbGeo.computeBoundingBox();
+    bbGeo.computeBoundingSphere();
 
     const trees: TreeInstance[] = [];
-    const byType: [TreeInstance[], TreeInstance[], TreeInstance[], TreeInstance[]] = [
-      [],
-      [],
-      [],
-      [],
-    ];
+    const byType: [
+      TreeInstance[],
+      TreeInstance[],
+      TreeInstance[],
+      TreeInstance[],
+      TreeInstance[],
+      TreeInstance[],
+    ] = [[], [], [], [], [], []];
 
     let seed = 420802;
     const rand = () => {
@@ -687,30 +811,30 @@ export function IslandBase() {
     };
 
     let attempts = 0;
-    while (trees.length < 76 && attempts < 2600) {
+    while (trees.length < 126 && attempts < 4500) {
       attempts++;
-      const x = (rand() - 0.5) * 168;
-      const z = (rand() - 0.5) * 168;
+      const x = (rand() - 0.5) * 212;
+      const z = (rand() - 0.5) * 204;
       if (isOnObstacleExclusion(x, z)) continue;
-      if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 5.2)) continue;
+      if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 5.0)) continue;
       const y = getTerrainHeight(x, z);
       if (y < -0.05) continue;
 
-      let typeIdx = 1;
-      if (z > 34) {
-        typeIdx = rand() > 0.38 ? 3 : 0; // Palms + Flame trees in Pulivendula South
-      } else if (z < -30) {
-        typeIdx = rand() > 0.55 ? 2 : rand() > 0.35 ? 0 : 1; // Golden Aravalli + Coral + Sage
+      let typeIdx = 2;
+      const r = rand();
+      if (z > 38) {
+        typeIdx = r > 0.48 ? 4 : r > 0.2 ? 0 : 1; // Palms + Gulmohar + Bougainvillea south
+      } else if (z < -34) {
+        typeIdx = r > 0.62 ? 3 : r > 0.38 ? 0 : r > 0.18 ? 1 : 5;
       } else {
-        const r = rand();
-        typeIdx = r < 0.32 ? 0 : r < 0.72 ? 1 : 2;
+        typeIdx = r < 0.2 ? 0 : r < 0.38 ? 1 : r < 0.64 ? 2 : r < 0.84 ? 3 : 5;
       }
 
       const inst: TreeInstance = {
         x,
         y,
         z,
-        scale: 0.85 + rand() * 0.44,
+        scale: 0.85 + rand() * 0.45,
         rot: rand() * Math.PI * 2,
         tiltX: (rand() - 0.5) * 0.08,
         tiltZ: (rand() - 0.5) * 0.08,
@@ -722,15 +846,15 @@ export function IslandBase() {
 
     const rocks: { x: number; y: number; z: number; scale: number; rot: number }[] = [];
     attempts = 0;
-    while (rocks.length < 30 && attempts < 1400) {
+    while (rocks.length < 46 && attempts < 2200) {
       attempts++;
-      const x = (rand() - 0.5) * 168;
-      const z = (rand() - 0.5) * 168;
+      const x = (rand() - 0.5) * 210;
+      const z = (rand() - 0.5) * 202;
       if (isOnObstacleExclusion(x, z)) continue;
       const y = getTerrainHeight(x, z);
       if (y < -0.06) continue;
-      if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 3.5)) continue;
-      if (rocks.some((r) => Math.hypot(r.x - x, r.z - z) < 4.4)) continue;
+      if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 3.6)) continue;
+      if (rocks.some((r) => Math.hypot(r.x - x, r.z - z) < 4.5)) continue;
       rocks.push({
         x,
         y,
@@ -740,9 +864,7 @@ export function IslandBase() {
       });
     }
 
-    // Lush Grass Blade Tufts anchored across terrain heightfield (concentrated on banks/meadows/trees)
     const tufts: { x: number; y: number; z: number; scale: number; rot: number }[] = [];
-    // Cluster grass tufts around tree bases first!
     for (const tr of trees) {
       for (let k = 0; k < 5; k++) {
         const a = rand() * Math.PI * 2;
@@ -762,10 +884,10 @@ export function IslandBase() {
       }
     }
     attempts = 0;
-    while (tufts.length < 850 && attempts < 3600) {
+    while (tufts.length < 1350 && attempts < 5600) {
       attempts++;
-      const x = (rand() - 0.5) * 172;
-      const z = (rand() - 0.5) * 172;
+      const x = (rand() - 0.5) * 214;
+      const z = (rand() - 0.5) * 206;
       if (!isPointInsideSilhouette(x, z, 3.0)) continue;
       if (isFlatPavedArea(x, z) || distanceToTrail(x, z) < 1.2 || isOnBridge(x, z)) continue;
       if (signedDistanceToWater(x, z) < 0.4) continue;
@@ -775,18 +897,17 @@ export function IslandBase() {
         x,
         y,
         z,
-        scale: 0.72 + rand() * 0.7,
+        scale: 0.72 + rand() * 0.72,
         rot: rand() * Math.PI * 2,
       });
     }
 
-    // Riverbank & Lagoon Cattail Reeds hugging waterlines cleanly (visual ambiance, drive-through soft foliage!)
     const reeds: { x: number; y: number; z: number; scale: number; rot: number }[] = [];
     attempts = 0;
-    while (reeds.length < 150 && attempts < 3000) {
+    while (reeds.length < 220 && attempts < 4500) {
       attempts++;
-      const x = (rand() - 0.5) * 172;
-      const z = (rand() - 0.5) * 172;
+      const x = (rand() - 0.5) * 212;
+      const z = (rand() - 0.5) * 206;
       if (!isPointInsideSilhouette(x, z, 2.5)) continue;
       if (isFlatPavedArea(x, z) || isOnBridge(x, z)) continue;
       const wd = signedDistanceToWater(x, z);
@@ -802,14 +923,13 @@ export function IslandBase() {
       });
     }
 
-    // Wildflowers across meadows & around trails/trees
     const flowers: { x: number; y: number; z: number; color: string }[] = [];
-    const flowerPalette = ['#FDE047', '#FB7185', '#FFFBEB', '#60A5FA', '#FB923C'];
+    const flowerPalette = ['#F59E0B', '#EC4899', '#FFFBEB', '#38BDF8', '#FB923C'];
     attempts = 0;
-    while (flowers.length < 130 && attempts < 1800) {
+    while (flowers.length < 220 && attempts < 2800) {
       attempts++;
-      const x = (rand() - 0.5) * 168;
-      const z = (rand() - 0.5) * 168;
+      const x = (rand() - 0.5) * 210;
+      const z = (rand() - 0.5) * 202;
       if (isOnObstacleExclusion(x, z)) continue;
       const y = getTerrainHeight(x, z);
       if (y < -0.08) continue;
@@ -833,6 +953,7 @@ export function IslandBase() {
       lampPoleGeo: lpGeo,
       lampBulbGeo: lbGeo,
       bridgeBulbGeo: bbGeo,
+      benchGeo: bnGeo,
       rockData: rocks,
       tuftData: tufts,
       reedData: reeds,
@@ -843,24 +964,34 @@ export function IslandBase() {
   const floorDecals = useMemo(
     () => [
       {
-        pos: [0, 0.04, 60.5] as [number, number, number],
-        size: [7.6, 2.55] as [number, number],
-        tex: createFloorTypographyTexture('VIJAY REDDY', 'DRIVE TO EXPLORE ↑  ·  WASD + SHIFT', '#FACC15'),
+        pos: [2, 0.04, 65.5] as [number, number, number],
+        size: [7.8, 2.5] as [number, number],
+        tex: createFloorTypographyTexture('VIJAY REDDY', 'NH-44 GRAND CIRCUIT  ·  WASD + SHIFT', '#FACC15'),
       },
       {
-        pos: [0, 0.04, 28.5] as [number, number, number],
+        pos: [2, 0.04, 33] as [number, number, number],
         size: [7.2, 2.4] as [number, number],
-        tex: createFloorTypographyTexture('F1 PIT LANE', 'PROJECTS LOOP  →', '#E10600'),
+        tex: createFloorTypographyTexture('F1 PIT LANE', 'SWAP VEHICLE  →  |  SPEED TRAP ↑', '#E10600'),
       },
       {
-        pos: [26, 0.04, 32.5] as [number, number, number],
-        size: [8.4, 2.6] as [number, number],
-        tex: createFloorTypographyTexture('BOWLING & DOMINOES', 'PLAYGROUND PLAZA', '#FB7185'),
+        pos: [56, 0.04, 24] as [number, number, number],
+        size: [8.4, 2.5] as [number, number],
+        tex: createFloorTypographyTexture('BOWLING & DOMINOES', 'SANCTUARY PLAYGROUND', '#FB7185'),
       },
       {
-        pos: [0, 0.04, -52.5] as [number, number, number],
-        size: [8.8, 2.5] as [number, number],
+        pos: [34, 0.04, -5.5] as [number, number, number],
+        size: [8.4, 2.4] as [number, number],
+        tex: createFloorTypographyTexture('JOURNEY TIMELINE', 'PULIVENDULA  →  NEEMRANA', '#38BDF8'),
+      },
+      {
+        pos: [24, 0.04, -58] as [number, number, number],
+        size: [8.6, 2.5] as [number, number],
         tex: createFloorTypographyTexture('NIIT UNIVERSITY', 'NEEMRANA · CAMPUS FINALE', '#4ADE80'),
+      },
+      {
+        pos: [-64, 0.04, -14.5] as [number, number, number],
+        size: [8.0, 2.4] as [number, number],
+        tex: createFloorTypographyTexture('NEURAL PULSE', 'INTERACTIVE GENAI MATRIX', '#F59E0B'),
       },
     ],
     [],
@@ -869,12 +1000,12 @@ export function IslandBase() {
   const overheadSigns = useMemo(
     () => [
       {
-        pos: [0, 0, 35] as [number, number, number],
-        tex: createHighwayGantryTexture('NH-44 NORTH ↑ · GRAND CABLE BRIDGE'),
+        pos: [2, 0, 12] as [number, number, number],
+        tex: createHighwayGantryTexture('F1 OVERPASS ↖ · TIMELINE BLVD ↗'),
       },
       {
-        pos: [0, 0, -45.5] as [number, number, number],
-        tex: createHighwayGantryTexture('NIIT NEEMRANA ↑ · VOLLEYBALL →'),
+        pos: [20, 0, -48] as [number, number, number],
+        tex: createHighwayGantryTexture('NIIT NEEMRANA ↑ · VOLLEYBALL ARENA →'),
       },
     ],
     [],
@@ -907,7 +1038,6 @@ export function IslandBase() {
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
 
-    // Populate the 4 rich stylized tree archetypes
     treesByType.forEach((group, typeIdx) => {
       const trunkMesh = treeTrunkRefs.current[typeIdx];
       const crownMesh = treeCrownRefs.current[typeIdx];
@@ -922,9 +1052,13 @@ export function IslandBase() {
       });
       trunkMesh.instanceMatrix.needsUpdate = true;
       crownMesh.instanceMatrix.needsUpdate = true;
+      trunkMesh.computeBoundingSphere();
+      crownMesh.computeBoundingSphere();
     });
 
     if (treeShadowsRef.current) {
+      treeShadowsRef.current.geometry.computeBoundingBox();
+      treeShadowsRef.current.geometry.computeBoundingSphere();
       allTrees.forEach((t, idx) => {
         dummy.position.set(t.x, t.y + 0.02, t.z);
         dummy.rotation.set(-Math.PI / 2, 0, 0);
@@ -933,6 +1067,7 @@ export function IslandBase() {
         treeShadowsRef.current!.setMatrixAt(idx, dummy.matrix);
       });
       treeShadowsRef.current.instanceMatrix.needsUpdate = true;
+      treeShadowsRef.current.computeBoundingSphere();
     }
 
     if (rocksRef.current) {
@@ -944,6 +1079,7 @@ export function IslandBase() {
         rocksRef.current!.setMatrixAt(idx, dummy.matrix);
       });
       rocksRef.current.instanceMatrix.needsUpdate = true;
+      rocksRef.current.computeBoundingSphere();
     }
 
     if (dashesRef.current) {
@@ -955,6 +1091,7 @@ export function IslandBase() {
         dashesRef.current!.setMatrixAt(idx, dummy.matrix);
       });
       dashesRef.current.instanceMatrix.needsUpdate = true;
+      dashesRef.current.computeBoundingSphere();
     }
 
     if (tuftsRef.current) {
@@ -966,6 +1103,7 @@ export function IslandBase() {
         tuftsRef.current!.setMatrixAt(idx, dummy.matrix);
       });
       tuftsRef.current.instanceMatrix.needsUpdate = true;
+      tuftsRef.current.computeBoundingSphere();
     }
 
     if (reedsRef.current) {
@@ -977,6 +1115,7 @@ export function IslandBase() {
         reedsRef.current!.setMatrixAt(idx, dummy.matrix);
       });
       reedsRef.current.instanceMatrix.needsUpdate = true;
+      reedsRef.current.computeBoundingSphere();
     }
 
     if (flowersRef.current) {
@@ -993,6 +1132,7 @@ export function IslandBase() {
       if (flowersRef.current.instanceColor) {
         flowersRef.current.instanceColor.needsUpdate = true;
       }
+      flowersRef.current.computeBoundingSphere();
     }
 
     if (lampPolesRef.current && lampBulbsRef.current) {
@@ -1010,6 +1150,21 @@ export function IslandBase() {
       });
       lampPolesRef.current.instanceMatrix.needsUpdate = true;
       lampBulbsRef.current.instanceMatrix.needsUpdate = true;
+      lampPolesRef.current.computeBoundingSphere();
+      lampBulbsRef.current.computeBoundingSphere();
+    }
+
+    if (benchesRef.current) {
+      BENCH_POSITIONS.forEach((bn, idx) => {
+        const y = getTerrainHeight(bn.pos[0], bn.pos[1]);
+        dummy.position.set(bn.pos[0], y, bn.pos[1]);
+        dummy.rotation.set(0, bn.rotY, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        benchesRef.current!.setMatrixAt(idx, dummy.matrix);
+      });
+      benchesRef.current.instanceMatrix.needsUpdate = true;
+      benchesRef.current.computeBoundingSphere();
     }
 
     if (bridgeLanternsRef.current) {
@@ -1021,6 +1176,7 @@ export function IslandBase() {
         bridgeLanternsRef.current!.setMatrixAt(idx, dummy.matrix);
       });
       bridgeLanternsRef.current.instanceMatrix.needsUpdate = true;
+      bridgeLanternsRef.current.computeBoundingSphere();
     }
   }, [
     treesByType,
@@ -1038,14 +1194,16 @@ export function IslandBase() {
       terrainBundle.geometry.dispose();
       terrainBundle.depthTexture.dispose();
       roadGeos.forEach((g) => g.dispose());
+      trailGeos.forEach((g) => g.dispose());
       curbGeo.dispose();
       kerbGeo.dispose();
       bridgeBundles.forEach((b) => {
         b.deckVisualGeo.dispose();
         b.structureGeo.dispose();
       });
+      overpassBundle.deckVisualGeo.dispose();
+      overpassBundle.structureGeo.dispose();
       aravalliGeo.dispose();
-      roundaboutCenterGeo.dispose();
       gantryGeo.dispose();
       treeArchetypes.forEach((a) => {
         a.trunkGeo.dispose();
@@ -1059,7 +1217,9 @@ export function IslandBase() {
       lampPoleGeo.dispose();
       lampBulbGeo.dispose();
       bridgeBulbGeo.dispose();
+      benchGeo.dispose();
       asphaltTex.dispose();
+      trailTex.dispose();
       paverTex.dispose();
       boostTex.dispose();
       shadowTex.dispose();
@@ -1074,11 +1234,12 @@ export function IslandBase() {
   }, [
     terrainBundle,
     roadGeos,
+    trailGeos,
     curbGeo,
     kerbGeo,
     bridgeBundles,
+    overpassBundle,
     aravalliGeo,
-    roundaboutCenterGeo,
     gantryGeo,
     treeArchetypes,
     rockGeo,
@@ -1089,7 +1250,9 @@ export function IslandBase() {
     lampPoleGeo,
     lampBulbGeo,
     bridgeBulbGeo,
+    benchGeo,
     asphaltTex,
+    trailTex,
     paverTex,
     boostTex,
     shadowTex,
@@ -1099,36 +1262,25 @@ export function IslandBase() {
     padAssets,
   ]);
 
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    if (flagsRef.current) {
-      flagsRef.current.children.forEach((f, idx) => {
-        f.rotation.y = Math.sin(t * 3.4 + idx) * 0.18;
-      });
-    }
-  });
-
   const lampsLit = timeOfDay === 'night' || timeOfDay === 'sunset';
 
   return (
     <group>
-      {/* 1. Continuous Displaced Multi-Biome Terrain Trimesh + Deep Outer Sea Safety Boundary */}
+      {/* 1. Continuous 240x240 Multi-Biome Terrain Trimesh + Deep Outer Sea Safety Boundary */}
       <RigidBody type="fixed" colliders={false} friction={0} restitution={0.05}>
         <TrimeshCollider
           args={[terrainBundle.trimeshPositions, terrainBundle.trimeshIndices]}
           friction={0}
           restitution={0.05}
         />
-        {/* Deep safety catch below ocean seabed */}
-        <CuboidCollider args={[130, 1, 130]} position={[0, -3.5, 0]} />
-        {/* Gentle outer deep-water perimeter so players can even splash off beaches without leaving the map */}
-        <CuboidCollider args={[112, 4, 2]} position={[0, 1, 108]} />
-        <CuboidCollider args={[112, 4, 2]} position={[0, 1, -108]} />
-        <CuboidCollider args={[2, 4, 112]} position={[108, 1, 0]} />
-        <CuboidCollider args={[2, 4, 112]} position={[-108, 1, 0]} />
+        <CuboidCollider args={[150, 1, 150]} position={[0, -3.5, 0]} />
+        <CuboidCollider args={[124, 4, 2]} position={[0, 1, 118]} />
+        <CuboidCollider args={[124, 4, 2]} position={[0, 1, -118]} />
+        <CuboidCollider args={[2, 4, 124]} position={[118, 1, 0]} />
+        <CuboidCollider args={[2, 4, 124]} position={[-118, 1, 0]} />
       </RigidBody>
 
-      {/* 2. Solid Static Colliders ONLY for True Solid Obstacles (ZERO walls blocking rivers or bridge mouths!) */}
+      {/* 2. Solid Static Colliders 1:1 with Visual Obstacles */}
       <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
         {allTrees.map((t, idx) => (
           <CylinderCollider
@@ -1154,10 +1306,14 @@ export function IslandBase() {
             />
           );
         })}
-        <CylinderCollider
-          args={[1.1, 3.8]}
-          position={[ROUNDABOUT_CENTER[0], 1.1, ROUNDABOUT_CENTER[1]]}
-        />
+        {BENCH_POSITIONS.map((bn, idx) => (
+          <CuboidCollider
+            key={`bc-${idx}`}
+            args={[0.92, 0.45, 0.32]}
+            position={[bn.pos[0], getTerrainHeight(bn.pos[0], bn.pos[1]) + 0.45, bn.pos[1]]}
+            rotation={[0, bn.rotY, 0]}
+          />
+        ))}
         {MILE_MARKERS.map((mm, idx) => (
           <CuboidCollider
             key={`mm-${idx}`}
@@ -1169,20 +1325,31 @@ export function IslandBase() {
           <group key={`os-${idx}`}>
             <CuboidCollider
               args={[0.35, 2.4, 0.35]}
-              position={[os.pos[0] - 5.2, 2.4, os.pos[2]]}
+              position={[os.pos[0] - 5.4, 2.4, os.pos[2]]}
             />
             <CuboidCollider
               args={[0.35, 2.4, 0.35]}
-              position={[os.pos[0] + 5.2, 2.4, os.pos[2]]}
+              position={[os.pos[0] + 5.4, 2.4, os.pos[2]]}
             />
           </group>
         ))}
-        <CuboidCollider args={[14, 2.5, 4.5]} position={[-58, 2.5, -77]} />
-        <CuboidCollider args={[11, 2.0, 4.0]} position={[-32, 2.0, -79]} />
-        <CuboidCollider args={[13, 2.5, 4.5]} position={[58, 2.5, -77]} />
+        {ARAVALLI_MESAS.map((am, idx) => (
+          <CuboidCollider
+            key={`am-${idx}`}
+            args={[am.w * 0.5, am.h * 0.5, am.d * 0.5]}
+            position={[am.x, am.y, am.z]}
+          />
+        ))}
+        {overpassBundle.pillarColliders.map((pc, idx) => (
+          <CuboidCollider
+            key={`ovp-${idx}`}
+            args={[pc.hx, pc.hy, pc.hz]}
+            position={[pc.x, pc.y, pc.z]}
+          />
+        ))}
       </RigidBody>
 
-      {/* 3. Sculpted Multi-Biome Organic Terrain Mesh & Aravalli Hills */}
+      {/* 3. Sculpted Multi-Biome Organic Terrain Mesh & Aravalli Mesas */}
       <mesh geometry={terrainBundle.geometry} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.94} metalness={0.02} />
       </mesh>
@@ -1191,14 +1358,13 @@ export function IslandBase() {
       {/* 4. Translucent Stylized Depth-Graded Water System + Drifting Boat + Leaves */}
       <WaterSystem depthTexture={terrainBundle.depthTexture} />
 
-      {/* 5. Two Grand, Wide, Zero-Lip Arched & Cable-Stayed Bridges (colliders ONLY on outer rails!) */}
+      {/* 5. Two Grand, Wide, Zero-Lip River Bridges */}
       {bridgeBundles.map((bb) => (
         <group
           key={bb.bridge.id}
           position={[bb.bridge.x, 0, bb.bridge.z]}
           rotation={[0, bb.bridge.rotY, 0]}
         >
-          {/* Smooth Trimesh roadway matching visual cosine deck 1:1 */}
           <RigidBody type="fixed" colliders={false} friction={0} restitution={0.05}>
             <TrimeshCollider
               args={[bb.trimeshPositions, bb.trimeshIndices]}
@@ -1206,7 +1372,6 @@ export function IslandBase() {
               restitution={0.05}
             />
           </RigidBody>
-          {/* Outer left/right parapet barrier colliders cleanly outside driving lane */}
           <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
             <CuboidCollider
               args={[0.28, 1.4, bb.bridge.rampSpan]}
@@ -1229,10 +1394,40 @@ export function IslandBase() {
         </group>
       ))}
 
-      {/* Glowing Warm Lanterns mounted on Grand Bridge Decks */}
+      {/* 5B. Grand Elevated F1 Overpass Flyover [-44, -34] passing above Underpass */}
+      <group position={[F1_OVERPASS.x, 0, F1_OVERPASS.z]}>
+        <RigidBody type="fixed" colliders={false} friction={0} restitution={0.05}>
+          <TrimeshCollider
+            args={[overpassBundle.trimeshPositions, overpassBundle.trimeshIndices]}
+            friction={0}
+            restitution={0.05}
+          />
+        </RigidBody>
+        {/* Guardrails placed strictly along elevated deck margins leaving clear 3.2m headroom below */}
+        <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
+          {overpassRailColliders.map((rc, idx) => (
+            <group key={`ov-r-${idx}`}>
+              <CuboidCollider args={[rc.hx, rc.hy, 0.24]} position={[rc.x, rc.y, -rc.z]} />
+              <CuboidCollider args={[rc.hx, rc.hy, 0.24]} position={[rc.x, rc.y, rc.z]} />
+            </group>
+          ))}
+        </RigidBody>
+        <mesh geometry={overpassBundle.deckVisualGeo} receiveShadow>
+          <meshStandardMaterial map={asphaltTex} roughness={0.86} metalness={0.04} />
+        </mesh>
+        <mesh
+          geometry={overpassBundle.structureGeo}
+          material={MATTE_VOXEL_MATERIAL}
+          castShadow
+          receiveShadow
+        />
+      </group>
+
+      {/* Glowing Warm Lanterns on Bridges & Overpass Crest */}
       <instancedMesh
         ref={bridgeLanternsRef}
         args={[bridgeBulbGeo, undefined, bridgeLanternWorldPositions.length]}
+        frustumCulled={false}
       >
         <meshStandardMaterial
           color="#FEF08A"
@@ -1241,49 +1436,17 @@ export function IslandBase() {
         />
       </instancedMesh>
 
-      {/* 6. Curved NH-44 Asphalt Road Ribbons & Roundabout Ring */}
+      {/* 6. Asphalt Road Ribbons, Sandstone Park Trails, Curbs & Red/White Apex Kerbs */}
+      {trailGeos.map((geo, idx) => (
+        <mesh key={`trail-${idx}`} geometry={geo} receiveShadow>
+          <meshStandardMaterial map={trailTex} roughness={0.92} metalness={0.02} />
+        </mesh>
+      ))}
       {roadGeos.map((geo, idx) => (
         <mesh key={`road-${idx}`} geometry={geo} receiveShadow>
           <meshStandardMaterial map={asphaltTex} roughness={0.88} metalness={0.04} />
         </mesh>
       ))}
-      <mesh
-        position={[ROUNDABOUT_CENTER[0], 0.025, ROUNDABOUT_CENTER[1]]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-      >
-        <ringGeometry args={[ROUNDABOUT_INNER_R, ROUNDABOUT_OUTER_R, 40]} />
-        <meshStandardMaterial map={asphaltTex} roughness={0.88} metalness={0.04} />
-      </mesh>
-
-      {/* Roundabout Monument & Flags */}
-      <group position={[ROUNDABOUT_CENTER[0], 0, ROUNDABOUT_CENTER[1]]}>
-        <mesh
-          geometry={roundaboutCenterGeo}
-          material={MATTE_VOXEL_MATERIAL}
-          castShadow
-          receiveShadow
-        />
-        <group ref={flagsRef}>
-          {[
-            [-1.6, -1.6],
-            [1.6, 1.6],
-          ].map(([fx, fz], i) => (
-            <group key={i} position={[fx, 0.3, fz]}>
-              <mesh position={[0, 1.4, 0]} castShadow>
-                <boxGeometry args={[0.14, 2.8, 0.14]} />
-                <meshStandardMaterial color="#F8FAFC" />
-              </mesh>
-              <mesh position={[0.55, 2.45, 0]}>
-                <boxGeometry args={[1.0, 0.55, 0.08]} />
-                <meshStandardMaterial color={i === 0 ? '#E10600' : '#111827'} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      </group>
-
-      {/* Concrete Curbs & Red/White Apex Kerbs */}
       <mesh geometry={curbGeo} material={MATTE_VOXEL_MATERIAL} receiveShadow />
       <mesh geometry={kerbGeo} material={MATTE_VOXEL_MATERIAL} receiveShadow />
 
@@ -1327,18 +1490,20 @@ export function IslandBase() {
         </mesh>
       ))}
 
-      {/* 7. Instanced Road Dashes, Multi-Cluster Trees, Grass Tufts, Reeds, Boulders & Lamps */}
+      {/* 7. Instanced World Props — EVERY InstancedMesh has frustumCulled={false} */}
       <instancedMesh
         ref={dashesRef}
         args={[dashGeo, MATTE_VOXEL_MATERIAL, dashes.length]}
         receiveShadow
+        frustumCulled={false}
       />
       <instancedMesh
         ref={treeShadowsRef}
         args={[undefined, undefined, allTrees.length]}
+        frustumCulled={false}
       >
         <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={0.58} />
+        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={0.54} />
       </instancedMesh>
 
       {treeArchetypes.map((arch, typeIdx) => {
@@ -1353,6 +1518,7 @@ export function IslandBase() {
               args={[arch.trunkGeo, MATTE_VOXEL_MATERIAL, count]}
               castShadow
               receiveShadow
+              frustumCulled={false}
             />
             <instancedMesh
               ref={(el) => {
@@ -1361,6 +1527,7 @@ export function IslandBase() {
               args={[arch.crownGeo, MATTE_VOXEL_MATERIAL, count]}
               castShadow
               receiveShadow
+              frustumCulled={false}
             />
           </group>
         );
@@ -1371,11 +1538,13 @@ export function IslandBase() {
         args={[rockGeo, MATTE_VOXEL_MATERIAL, rockData.length]}
         castShadow
         receiveShadow
+        frustumCulled={false}
       />
       <instancedMesh
         ref={tuftsRef}
         args={[tuftGeo, undefined, tuftData.length]}
         receiveShadow
+        frustumCulled={false}
       >
         <meshStandardMaterial vertexColors roughness={0.88} metalness={0.02} side={THREE.DoubleSide} />
       </instancedMesh>
@@ -1383,22 +1552,25 @@ export function IslandBase() {
         ref={reedsRef}
         args={[reedGeo, MATTE_VOXEL_MATERIAL, reedData.length]}
         castShadow
-        receiveShadow
+        frustumCulled={false}
       />
       <instancedMesh
         ref={flowersRef}
         args={[flowerGeo, MATTE_VOXEL_MATERIAL, flowerData.length]}
         receiveShadow
+        frustumCulled={false}
       />
       <instancedMesh
         ref={lampPolesRef}
         args={[lampPoleGeo, MATTE_VOXEL_MATERIAL, STREETLIGHT_POSITIONS.length]}
         castShadow
         receiveShadow
+        frustumCulled={false}
       />
       <instancedMesh
         ref={lampBulbsRef}
         args={[lampBulbGeo, undefined, STREETLIGHT_POSITIONS.length]}
+        frustumCulled={false}
       >
         <meshStandardMaterial
           color="#FEF08A"
@@ -1406,6 +1578,13 @@ export function IslandBase() {
           emissiveIntensity={lampsLit ? (timeOfDay === 'night' ? 3.0 : 1.7) : 0.45}
         />
       </instancedMesh>
+      <instancedMesh
+        ref={benchesRef}
+        args={[benchGeo, MATTE_VOXEL_MATERIAL, BENCH_POSITIONS.length]}
+        castShadow
+        receiveShadow
+        frustumCulled={false}
+      />
 
       {lampsLit &&
         STREETLIGHT_POSITIONS.map((sl, idx) => (

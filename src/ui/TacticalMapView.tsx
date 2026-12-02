@@ -3,9 +3,10 @@ import {
   BOWLING_CENTER,
   DOMINO_CENTER,
   LANDMARKS,
+  NEURAL_MATRIX_CENTER,
   PIT_SWAP_COORDS,
 } from '../data/journeyData';
-import { MAP_EXTENT } from '../world/islandLayout';
+import { F1_OVERPASS, MAP_EXTENT } from '../world/islandLayout';
 import { useWorldStore } from '../store/useWorldStore';
 
 interface TacticalMapViewProps {
@@ -18,6 +19,7 @@ interface TacticalMapViewProps {
   onHoverLabel?: (label: string | null) => void;
   onSelectLandmark: (id: string, coords: [number, number], label: string) => void;
   onSelectSpecial: (coords: [number, number], radioMsg: string) => void;
+  onBackgroundClick?: () => void;
 }
 
 function toPctX(x: number): number {
@@ -38,6 +40,7 @@ export function TacticalMapView({
   onHoverLabel,
   onSelectLandmark,
   onSelectSpecial,
+  onBackgroundClick,
 }: TacticalMapViewProps) {
   const mapSnapshotUrl = useWorldStore((s) => s.mapSnapshotUrl);
   const yawDeg = (-vehicleYaw * 180) / Math.PI;
@@ -46,7 +49,10 @@ export function TacticalMapView({
   const playgroundZ = (BOWLING_CENTER[1] + DOMINO_CENTER[1]) * 0.5;
 
   return (
-    <div className="relative w-full h-full bg-[#165A8A] overflow-hidden select-none">
+    <div
+      onClick={() => onBackgroundClick?.()}
+      className="relative w-full h-full bg-[#165A8A] overflow-hidden select-none"
+    >
       {/* Real 1024x1024 Top-Down 3D Orthographic World Capture */}
       {mapSnapshotUrl ? (
         <img
@@ -73,12 +79,13 @@ export function TacticalMapView({
         title="Pit Swap (Ducati <-> F1)"
         onMouseEnter={() => onHoverLabel?.('Pit Swap (Ducati <-> F1)')}
         onMouseLeave={() => onHoverLabel?.(null)}
-        onClick={() =>
+        onClick={(e) => {
+          e.stopPropagation();
           onSelectSpecial(
             [PIT_SWAP_COORDS[0], PIT_SWAP_COORDS[1]],
             'GP: Warped to Scuderia Pit-Box Swap.',
-          )
-        }
+          );
+        }}
         style={{
           left: `${toPctX(PIT_SWAP_COORDS[0])}%`,
           top: `${toPctY(PIT_SWAP_COORDS[1])}%`,
@@ -99,12 +106,13 @@ export function TacticalMapView({
         title="Bowling & Dominoes Playground"
         onMouseEnter={() => onHoverLabel?.('Bowling & Dominoes')}
         onMouseLeave={() => onHoverLabel?.(null)}
-        onClick={() =>
+        onClick={(e) => {
+          e.stopPropagation();
           onSelectSpecial(
             [BOWLING_CENTER[0] - 8, BOWLING_CENTER[1]],
             'GP: Warped to NH-44 Bowling & Dominoes Plaza!',
-          )
-        }
+          );
+        }}
         style={{
           left: `${toPctX(playgroundX)}%`,
           top: `${toPctY(playgroundZ)}%`,
@@ -137,7 +145,10 @@ export function TacticalMapView({
             title={`${lm.shortLabel} · ${lm.zone}`}
             onMouseEnter={() => onHoverLabel?.(`${lm.shortLabel} · ${lm.zone}`)}
             onMouseLeave={() => onHoverLabel?.(null)}
-            onClick={() => onSelectLandmark(lm.id, lm.coords, lm.shortLabel)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectLandmark(lm.id, lm.coords, lm.shortLabel);
+            }}
             style={{
               left: `${toPctX(lm.coords[0])}%`,
               top: `${toPctY(lm.coords[1])}%`,
@@ -180,6 +191,57 @@ export function TacticalMapView({
           </button>
         );
       })}
+
+      {/* F1 Overpass & Neural Matrix Markers on Full Expanded Map */}
+      {showLabels && (
+        <>
+          <button
+            type="button"
+            aria-label="Teleport to F1 Overpass Flyover"
+            title="Grand F1 Overpass Flyover"
+            onMouseEnter={() => onHoverLabel?.('Grand F1 Overpass Flyover')}
+            onMouseLeave={() => onHoverLabel?.(null)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectSpecial(
+                [-5, F1_OVERPASS.z],
+                'GP: Warped to the F1 Overpass Flyover east entry — floor it!',
+              );
+            }}
+            style={{
+              left: `${toPctX(F1_OVERPASS.x)}%`,
+              top: `${toPctY(F1_OVERPASS.z)}%`,
+            }}
+            className="absolute -translate-x-1/2 -translate-y-1/2 z-10 group cursor-pointer focus:outline-none"
+          >
+            <span className="block w-3.5 h-3.5 rotate-45 bg-red-500 border-2 border-white shadow-[0_0_8px_#EF4444] transition-transform group-hover:scale-125" />
+            <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-1.5 py-0.5 rounded bg-slate-950/90 border border-red-400/50 text-[9px] font-mono-tech font-bold text-red-100 whitespace-nowrap shadow">
+              F1 OVERPASS
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label="Teleport to Neural Pulse Matrix"
+            title="5x5 Neural Pulse Floor Matrix"
+            onMouseEnter={() => onHoverLabel?.('Neural Pulse Matrix')}
+            onMouseLeave={() => onHoverLabel?.(null)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectSpecial(
+                [NEURAL_MATRIX_CENTER[0], NEURAL_MATRIX_CENTER[1]],
+                'GP: Warped onto the 5x5 Neural Pulse Data-Science Matrix!',
+              );
+            }}
+            style={{
+              left: `${toPctX(NEURAL_MATRIX_CENTER[0])}%`,
+              top: `${toPctY(NEURAL_MATRIX_CENTER[1])}%`,
+            }}
+            className="absolute -translate-x-1/2 -translate-y-1/2 z-10 group cursor-pointer focus:outline-none"
+          >
+            <span className="block w-3.5 h-3.5 rotate-45 bg-cyan-400 border-2 border-slate-950 shadow-[0_0_8px_#22D3EE] transition-transform group-hover:scale-125" />
+          </button>
+        </>
+      )}
 
       {/* Live Rotating Player Vehicle Marker + Radar Pulse */}
       <div

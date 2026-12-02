@@ -248,8 +248,9 @@ export function NiitVolleyballArena() {
 
   return (
     <group>
-      {/* NIIT University Campus Arch */}
+      {/* NIIT University Campus Arch framed behind NIIT plaza [26, -80] */}
       <group
+        position={[26, 0, -12.5]}
         onClick={(e) => {
           e.stopPropagation();
           soundEngine.playUiChime();

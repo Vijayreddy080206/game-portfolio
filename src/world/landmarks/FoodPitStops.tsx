@@ -154,8 +154,8 @@ export function FoodPitStops() {
 
   return (
     <group>
-      {/* 1. South Indian Tiffin Stall ([-25, 67.7]) */}
-      <group position={[-25, 0, 67.7]} {...clickBind('tiffin-skills')}>
+      {/* 1. South Indian Tiffin Stall ([5, 84]) */}
+      <group position={[5, 0, 84]} rotation={[0, -Math.PI / 2, 0]} {...clickBind('tiffin-skills')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[3.7, 1.6, 2.8]} position={[0, 1.6, 0]} />
         </RigidBody>
@@ -186,8 +186,8 @@ export function FoodPitStops() {
         )}
       </group>
 
-      {/* 2. NH-44 Highway Dhaba ([-68.3, 26]) */}
-      <group position={[-68.3, 0, 26]} {...clickBind('dhaba-certs')}>
+      {/* 2. NH-44 Highway Dhaba ([-102.5, 38.5]) */}
+      <group position={[-102.5, 0, 38.5]} {...clickBind('dhaba-certs')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[2.6, 1.8, 4.1]} position={[-1.6, 1.8, 0]} />
           <CuboidCollider args={[0.3, 1.5, 0.3]} position={[3.9, 1.5, -3.9]} />
@@ -215,8 +215,8 @@ export function FoodPitStops() {
         )}
       </group>
 
-      {/* 3. Filter Coffee Stand ([68.3, 26]) */}
-      <group position={[68.3, 0, 26]} {...clickBind('coffee-leadership')}>
+      {/* 3. Filter Coffee Stand ([95, 42]) */}
+      <group position={[95, 0, 42]} {...clickBind('coffee-leadership')}>
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
           <CuboidCollider args={[2.9, 1.6, 3.1]} position={[0.5, 1.6, 0]} />
         </RigidBody>

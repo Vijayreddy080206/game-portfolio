@@ -22,6 +22,24 @@ export interface LandmarkItem {
   gpRadioLine: string;
 }
 
+export interface TimelineMilestone {
+  id: string;
+  x: number;
+  z: number;
+  title: string;
+  tag: string;
+  detail: string;
+  accentColor: string;
+}
+
+export interface TrophyDef {
+  id: number;
+  label: string;
+  x: number;
+  z: number;
+  hintY?: number; // Override Y for overpass/bridges
+}
+
 export interface OwnerProfile {
   fullName: string;
   shortName: string;
@@ -65,9 +83,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Monte Carlo Tree Search & Real-Time Telemetry Voice Race Engineer',
     zone: 'Center Pit Lane',
     category: 'project',
-    coords: [16.8, 4],
-    buildingOffset: [10.4, 0],
-    billboardOffset: [2.2, 6.2],
+    coords: [12, 20],
+    buildingOffset: [9.5, -4],
+    billboardOffset: [2.5, 6.2],
     accentColor: '#E10600',
     techStack: ['Python', 'FastF1', 'MCTS', 'WebSockets', 'F1 24 Telemetry', 'Voice AI'],
     metrics: ['MCTS Pit-Window Rollouts', 'Live UDP Telemetry', 'Voice AI "GP"'],
@@ -88,9 +106,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Clinical Readmission Risk Modeling & Subgroup Fairness Auditing',
     zone: 'Center-West Med-Lab',
     category: 'project',
-    coords: [-25, 6.5],
-    buildingOffset: [0, -7.8],
-    billboardOffset: [5.4, -1.6],
+    coords: [-16, -4],
+    buildingOffset: [0, -9.0],
+    billboardOffset: [5.5, 4.2],
     accentColor: '#14B8A6',
     techStack: [
       'Python',
@@ -118,9 +136,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Production Microservice RAG Engine with PII Scrubbing & CI/CD',
     zone: 'West Knowledge Dome',
     category: 'project',
-    coords: [-59.5, -4],
-    buildingOffset: [-8.8, 0],
-    billboardOffset: [-2.2, 5.4],
+    coords: [-64, -10],
+    buildingOffset: [0, -9.5],
+    billboardOffset: [-7.5, 4.2],
     accentColor: '#06B6D4',
     techStack: [
       'Gemini API',
@@ -142,7 +160,7 @@ export const LANDMARKS: LandmarkItem[] = [
       'Packaged with Docker and verified by 18 automated tests running inside a Jenkins CI/CD pipeline.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Arrived at the West Knowledge Dome — ChromaDB vectors and PII shields active.',
+    gpRadioLine: 'GP: Arrived at the West Knowledge Dome — drive over the 5x5 Neural Matrix nearby!',
   },
   {
     id: 'youtube-agents',
@@ -151,9 +169,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Cyclic LangGraph Multi-Agent Scriptwriting & Production Workflow',
     zone: 'North-West Studio',
     category: 'project',
-    coords: [-56.5, -44],
-    buildingOffset: [-8.8, 0],
-    billboardOffset: [-2.2, 5.4],
+    coords: [-62, -56],
+    buildingOffset: [-4.0, -9.0],
+    billboardOffset: [6.2, 4.2],
     accentColor: '#EF4444',
     techStack: ['LangGraph', 'Pydantic v2', 'FastAPI', 'SQLite', 'React 19'],
     metrics: ['Cyclic LangGraph', 'Pydantic v2 Schemas', 'SQLite Persistence'],
@@ -165,7 +183,7 @@ export const LANDMARKS: LandmarkItem[] = [
       'Delivers an interactive React 19 studio interface to review agent revisions and finalize video scripts.',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
-    gpRadioLine: 'GP: Passing North-West Studio across the river — LangGraph production agents are cycling.',
+    gpRadioLine: 'GP: Inside the North-West F1 Infield Studio — LangGraph production agents are cycling.',
   },
   {
     id: 'ionic-pulse',
@@ -174,9 +192,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Automated Multi-Custodian Portfolio Reconciliation & Power BI Suite',
     zone: 'East Financial District',
     category: 'project',
-    coords: [59.5, 0],
-    buildingOffset: [11.0, -7.0],
-    billboardOffset: [3.2, 5.2],
+    coords: [82, -26],
+    buildingOffset: [9.5, -6.5],
+    billboardOffset: [3.0, 5.8],
     accentColor: '#3B82F6',
     techStack: ['Python', 'MySQL', 'Power BI', 'DAX', 'Excel Power Query'],
     metrics: ['UHNI Wealth MIS', 'Automated Reconciliation', 'DAX Executive KPIs'],
@@ -197,9 +215,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'End-to-End MERN E-Commerce Platform Deployed on Vercel + Render',
     zone: 'North-East Market',
     category: 'project',
-    coords: [61.5, -34],
-    buildingOffset: [9.5, -4.5],
-    billboardOffset: [3.2, 6.2],
+    coords: [72, -62],
+    buildingOffset: [9.0, -6.0],
+    billboardOffset: [3.0, 5.8],
     accentColor: '#F43F5E',
     techStack: ['React', 'Vite', 'Tailwind CSS', 'Node.js', 'Express', 'MongoDB', 'bcrypt'],
     metrics: ['Vercel + Render Live', 'bcrypt Auth', 'Full-Stack MERN'],
@@ -218,11 +236,11 @@ export const LANDMARKS: LandmarkItem[] = [
     title: 'South Indian Tiffin Stall — Technical Stack',
     shortLabel: 'Tiffin Skills',
     subtitle: 'Full Engineering Menu: Data Science, AI Agents & Full-Stack Web',
-    zone: 'South-West Courtyard',
+    zone: 'South Pulivendula Courtyard',
     category: 'hub',
-    coords: [-25, 59.5],
-    buildingOffset: [0, 8.2],
-    billboardOffset: [5.4, 1.4],
+    coords: [14, 84],
+    buildingOffset: [-9.0, 0],
+    billboardOffset: [6.5, 2.0],
     accentColor: '#F59E0B',
     techStack: [
       'Python',
@@ -245,7 +263,7 @@ export const LANDMARKS: LandmarkItem[] = [
     ],
     metrics: ['17+ Core Tools', 'Data · AI · MERN', 'Full Production Stack'],
     summary:
-      'Hot off the tawa in Pulivendula’s South-West Courtyard: Vijay’s complete technical toolkit spanning data science, ML fairness, multi-agent RAG systems, interactive 3D WebGL, and containerized cloud delivery.',
+      'Hot off the tawa in Pulivendula’s South Courtyard: Vijay’s complete technical toolkit spanning data science, ML fairness, multi-agent RAG systems, interactive 3D WebGL, and containerized cloud delivery.',
     highlights: [
       'Languages & Data: Python, SQL (MySQL / SQLite), TypeScript, JavaScript, DAX, Excel Power Query.',
       'AI / ML & Analytics: Scikit-learn, LangGraph, Gemini API, ChromaDB, FastF1, Power BI, Pydantic v2.',
@@ -259,11 +277,11 @@ export const LANDMARKS: LandmarkItem[] = [
     title: 'NH-44 Highway Dhaba — Research & Certifications',
     shortLabel: 'Dhaba Certs',
     subtitle: 'IEEE Deep Learning Cryptanalysis Paper, Certs & 200k+ Row Analytics',
-    zone: 'West-South Dhaba',
+    zone: 'West Coastal Bluff',
     category: 'hub',
-    coords: [-59.5, 26],
-    buildingOffset: [-8.8, 0],
-    billboardOffset: [-2.2, 5.4],
+    coords: [-94, 42],
+    buildingOffset: [-8.5, -3.5],
+    billboardOffset: [-2.5, 6.2],
     accentColor: '#EA580C',
     techStack: [
       'IEEE Co-Author',
@@ -290,9 +308,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'Governance, Athletics & Operations Leadership at NIIT University',
     zone: 'East-South Kiosk',
     category: 'hub',
-    coords: [59.5, 26],
-    buildingOffset: [8.8, 0],
-    billboardOffset: [2.2, 5.4],
+    coords: [86, 46],
+    buildingOffset: [9.0, -4.0],
+    billboardOffset: [2.5, 6.2],
     accentColor: '#D97706',
     techStack: [
       'Election Head',
@@ -319,9 +337,9 @@ export const LANDMARKS: LandmarkItem[] = [
     subtitle: 'B.Tech CSE (Data Science) · Connect, Download CV & Play Volleyball',
     zone: 'Aravalli Campus Plaza',
     category: 'finale',
-    coords: [-9.5, -59],
-    buildingOffset: [9.5, -8.5],
-    billboardOffset: [-5.5, -1.8],
+    coords: [16, -70],
+    buildingOffset: [10.0, -10.0],
+    billboardOffset: [-6.0, 4.0],
     accentColor: '#22C55E',
     techStack: ['Data Science', 'Data Analytics', 'AI/ML Engineering', 'Full-Stack MERN'],
     metrics: ['NIIT University', 'AP 04 → Rajasthan', 'Open for Roles'],
@@ -330,11 +348,79 @@ export const LANDMARKS: LandmarkItem[] = [
     highlights: [
       'B.Tech CSE (Data Science) at NIIT University, Neemrana, Rajasthan — originally from Pulivendula, Andhra Pradesh.',
       'Targeting high-ownership Data Science, Data Analytics, AI/ML Engineering, and Full-Stack MERN engineering roles.',
-      'Drive onto the adjacent Voxel Volleyball Court beside the river overlook to rally balls over the net!',
+      'Drive onto the adjacent Voxel Volleyball Court beside the campus plaza to rally balls over the net!',
     ],
     githubUrl: 'https://github.com/Vijayreddy080206',
     gpRadioLine: 'GP: Checkered flag at NIIT University Neemrana! Open the finale drawer or hit the volleyball court.',
   },
+];
+
+export const TIMELINE_MILESTONES: TimelineMilestone[] = [
+  {
+    id: 'tl-roots',
+    x: 34,
+    z: 50,
+    title: 'PULIVENDULA, AP — ROOTS',
+    tag: 'ORIGIN · AP 04',
+    detail: 'Hometown foundation in Andhra Pradesh',
+    accentColor: '#F59E0B',
+  },
+  {
+    id: 'tl-niit',
+    x: 34,
+    z: 40,
+    title: 'NIIT UNIVERSITY — B.TECH CSE (DATA SCIENCE)',
+    tag: 'EDUCATION',
+    detail: 'Neemrana, Rajasthan · Analytics, ML & Systems',
+    accentColor: '#06B6D4',
+  },
+  {
+    id: 'tl-ieee',
+    x: 34,
+    z: 30,
+    title: 'IEEE CONFERENCE PAPER — DEEP LEARNING CRYPTANALYSIS',
+    tag: 'RESEARCH',
+    detail: 'Neural cryptanalysis on S-DES, S-AES & S-SPECK',
+    accentColor: '#3B82F6',
+  },
+  {
+    id: 'tl-leadership',
+    x: 34,
+    z: 20,
+    title: 'ELC ELECTION HEAD & VOLLEYBALL CAPTAIN',
+    tag: 'LEADERSHIP',
+    detail: 'Student governance & inter-university athletics',
+    accentColor: '#F43F5E',
+  },
+  {
+    id: 'tl-sinusoid',
+    x: 34,
+    z: 10,
+    title: 'SI-NUSOID TECH FEST OPERATIONS CORE',
+    tag: 'OPERATIONS',
+    detail: 'Large-scale fest logistics & NU Cenesta Lead',
+    accentColor: '#EC4899',
+  },
+  {
+    id: 'tl-2026',
+    x: 34,
+    z: 0,
+    title: 'DATA SCIENCE · AI/ML · FULL-STACK 2026',
+    tag: 'TARGET ROLES',
+    detail: 'Ready for high-ownership engineering teams',
+    accentColor: '#22C55E',
+  },
+];
+
+export const CHAMPIONSHIP_TROPHIES: TrophyDef[] = [
+  { id: 0, label: 'Overpass Apex Cup', x: -44, z: -34, hintY: 4.38 },
+  { id: 1, label: 'SW Oasis Cove Trophy', x: -64, z: 48 },
+  { id: 2, label: 'Cable Bridge Crest Trophy', x: 26, z: -24, hintY: 1.48 },
+  { id: 3, label: 'Timber Bridge Crest Trophy', x: 70, z: -4, hintY: 1.38 },
+  { id: 4, label: 'SE Coconut Lagoon Cup', x: 52, z: 54 },
+  { id: 5, label: 'Bowling Strike Trophy', x: 64, z: 22 },
+  { id: 6, label: 'Lookout Jump Trophy', x: -84, z: 10 },
+  { id: 7, label: 'NIIT Convocation Cup', x: 26, z: -74 },
 ];
 
 export const SKILLS_GROUPS = [
@@ -356,9 +442,12 @@ export const SKILLS_GROUPS = [
   },
 ];
 
-export const PIT_SWAP_COORDS: [number, number] = [-16.8, 4];
-export const SPEED_TRAP_COORDS: [number, number] = [0, 22];
-export const SPAWN_COORDS: [number, number, number] = [0, 0.95, 64];
-export const VOLLEYBALL_CENTER: [number, number] = [21, -62];
-export const BOWLING_CENTER: [number, number] = [26, 26];
-export const DOMINO_CENTER: [number, number] = [26, 39];
+export const PIT_SWAP_COORDS: [number, number] = [11, 34];
+export const SPEED_TRAP_COORDS: [number, number] = [2, 24];
+export const START_FINISH_COORDS: [number, number] = [2, 58];
+export const LAUNCH_GANTRY_COORDS: [number, number] = [2, 62];
+export const SPAWN_COORDS: [number, number, number] = [2, 0.95, 70];
+export const NEURAL_MATRIX_CENTER: [number, number] = [-64, 2.0];
+export const VOLLEYBALL_CENTER: [number, number] = [48, -70];
+export const BOWLING_CENTER: [number, number] = [56, 30];
+export const DOMINO_CENTER: [number, number] = [56, 42];

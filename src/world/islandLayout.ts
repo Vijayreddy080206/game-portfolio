@@ -20,6 +20,18 @@ export interface BridgeDef {
   rampSpan: number;
 }
 
+export interface OverpassDef {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  length: number;
+  width: number;
+  crestHeight: number;
+  flatHalfSpan: number;
+  rampSpan: number;
+}
+
 export interface StuntRampDef {
   id: string;
   x: number;
@@ -42,40 +54,40 @@ export interface LagoonDef {
   rx: number;
   rz: number;
   rot: number;
-  bankWidth: number;
 }
 
-export const ISLAND_HALF = 100;
-export const TERRAIN_SIZE = 232; // -116 .. +116 covering island + coastal shoals
-export const TERRAIN_SEGMENTS = 160;
-export const MAP_EXTENT = 96; // [-96, +96] top-down ortho capture & UI coordinate extent
+export const ISLAND_HALF = 120;
+export const TERRAIN_SIZE = 280; // -140 .. +140 covering full 240x240 island + coastal shoals
+export const TERRAIN_SEGMENTS = 176;
+export const MAP_EXTENT = 118; // [-118, +118] top-down orthographic render capturing full coastline + ocean rim
 export const WATER_LEVEL = -0.18;
 export const RIVERBED_DEPTH = -0.74;
 
-// Control polygon for sculpted multi-peninsula India island silhouette (sampled smoothly below)
+// Hand-sculpted 26-point multi-peninsula organic landmass (240x240 bounds: -108 .. +108)
 const COAST_CONTROL_POINTS: [number, number][] = [
-  [-68, -82], // NW Studio headland
-  [-36, -86],
-  [0, -88],   // Aravalli North crest
-  [36, -85],  // NE waterfall cove
-  [54, -76],  // Lookout bay notch
-  [80, -72],  // NE peninsula tip
-  [88, -44],
-  [84, -18],  // East Boutique cove
-  [88, 12],   // East Financial headland
-  [84, 44],   // SE Coffee cape
-  [70, 74],
-  [34, 86],   // SE Beach
-  [0, 88],    // South Pulivendula bay
-  [-38, 85],
-  [-74, 74],  // SW Tiffin peninsula
-  [-86, 44],
-  [-82, 16],  // West cove inlet
-  [-88, -14], // River mouth delta
-  [-84, -46],
+  [-82, -96], // NW Studio cape
+  [-48, -104], // NW chicane coast
+  [-12, -102], // North canyon stream mouth
+  [18, -102], // NIIT Neemrana headland
+  [54, -96],  // NE plateau cape
+  [84, -84],  // Boutique headland
+  [104, -52], // East financial cliffs
+  [98, -22],
+  [106, 6],   // Waterfall cove east
+  [102, 42],  // Filter Coffee peninsula
+  [88, 76],
+  [54, 96],   // SE Coconut bay
+  [22, 102],  // Pulivendula South cape
+  [-20, 100],
+  [-60, 96],  // SW racing bay
+  [-92, 76],
+  [-108, 42], // West Dhaba bluff
+  [-102, 10], // West inlet cove
+  [-106, -26],
+  [-104, -62],
 ];
 
-// Smooth organic closed coastline (~114 points)
+// Smooth organic closed coastline (140 sampled points)
 export const ISLAND_SILHOUETTE: [number, number][] = (() => {
   const curve = new THREE.CatmullRomCurve3(
     COAST_CONTROL_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z)),
@@ -83,214 +95,235 @@ export const ISLAND_SILHOUETTE: [number, number][] = (() => {
     'centripetal',
     0.5,
   );
-  return curve.getPoints(114).map((p) => [p.x, p.z] as [number, number]);
+  return curve.getPoints(140).map((p) => [p.x, p.z] as [number, number]);
 })();
 
-// Winding turquoise river centerline (flows seamlessly beneath BOTH grand bridges!)
+// Interconnected winding turquoise river sweeping across East/North-Center explorer sanctuary
 export const RIVER_POINTS: [number, number][] = [
-  [-98, -17],
-  [-74, -20],
-  [-48, -22],
-  [-24, -25.5],
-  [0, -24.5],
-  [21, -26],
-  [34, -44],
-  [37, -68],
-  [41, -96],
+  [-10, -108],
+  [6, -80],
+  [10, -52],
+  [26, -24],
+  [46, -12],
+  [70, -4],
+  [92, 3],
+  [112, 8],
 ];
 
-export const RIVER_HALF_WIDTH = 5.2;
+export const RIVER_HALF_WIDTH = 5.4;
 
-// Scenic drivable shallow lagoons nestled in interior meadow pockets (clear of all roads & pads)
+// Three interconnected / scenic shallow drivable turquoise lagoons
 export const INNER_LAGOONS: LagoonDef[] = [
-  { id: 'lagoon-sw', x: -30, z: 33, rx: 7.4, rz: 6.2, rot: 0.35, bankWidth: 4.8 },
-  { id: 'lagoon-east', x: 33, z: -15, rx: 6.8, rz: 5.8, rot: -0.4, bankWidth: 4.6 },
-  { id: 'lagoon-nw', x: -24, z: -41, rx: 6.6, rz: 5.4, rot: 0.2, bankWidth: 4.6 },
+  { id: 'lagoon-sw', x: -64, z: 48, rx: 9.4, rz: 8.0, rot: 0.25 },
+  { id: 'lagoon-center', x: 46, z: -12, rx: 8.6, rz: 7.4, rot: -0.35 },
+  { id: 'lagoon-se', x: 52, z: 54, rx: 7.8, rz: 6.6, rot: 0.4 },
 ];
 
-// Two Grand, Wide, Zero-Lip Bridges spanning the main river crossings
-// Both bridges share a smooth C1 raised-cosine deck height profile (max slope <= 9.8 deg)
+// Grand Elevated F1 Overpass Flyover (East-West along z = -34 passing over Underpass at x = -44)
+export const F1_OVERPASS: OverpassDef = {
+  id: 'overpass-f1',
+  name: 'NH-44 Grand F1 Overpass Flyover',
+  x: -44,
+  z: -34,
+  length: 84,
+  width: 9.8,
+  crestHeight: 4.35,
+  flatHalfSpan: 9.5,
+  rampSpan: 31.5,
+};
+
+// Two Grand Wide Zero-Lip Bridges across the winding East river
 export const BRIDGES: BridgeDef[] = [
   {
-    id: 'bridge-west',
+    id: 'bridge-cable',
+    name: 'NH-44 Scuderia Cable-Stayed Bridge',
+    style: 'cable',
+    x: 26,
+    z: -24,
+    rotY: 0,
+    length: 26.0,
+    width: 12.2,
+    archHeight: 1.38,
+    rampSpan: 11.8,
+  },
+  {
+    id: 'bridge-timber',
     name: 'Aravalli Timber Arch Bridge',
     style: 'timber',
-    x: -48,
-    z: -22,
+    x: 70,
+    z: -4,
     rotY: 0,
     length: 25.0,
     width: 11.4,
-    archHeight: 1.28,
+    archHeight: 1.32,
     rampSpan: 11.4,
   },
+];
+
+// Dual-Character Road Network:
+// West/NW = Sweeping Grand NH-44 x F1 Race Circuit with Underpass + Overpass
+// East/South = Indian Explorer Sanctuary Boulevards & Sandstone Park Trails
+export const ROAD_SPINES: { id: string; points: [number, number][]; width: number; isF1Circuit?: boolean }[] = [
+  // 1. F1 Home Straight + East Approach to Overpass
   {
-    id: 'bridge-center',
-    name: 'NH-44 Scuderia Cable-Stayed Bridge',
-    style: 'cable',
-    x: 0,
-    z: -24.5,
-    rotY: 0,
-    length: 25.6,
-    width: 12.2,
-    archHeight: 1.32,
-    rampSpan: 11.8,
+    id: 'f1-home',
+    width: 9.6,
+    isF1Circuit: true,
+    points: [
+      [2, 82],
+      [2, 58],
+      [2, 24],
+      [2, -16],
+      [-1, -29],
+      [-5, -34],
+    ],
+  },
+  // 2. F1 West Overpass Descent -> North-West S-Chicane -> Underpass Straight -> SW Hairpin -> Home Straight
+  {
+    id: 'f1-west-loop',
+    width: 9.2,
+    isF1Circuit: true,
+    points: [
+      [-82, -34],
+      [-90, -44],
+      [-88, -68],
+      [-64, -86],
+      [-44, -76],
+      [-44, -52],
+      [-44, -34], // Drives cleanly UNDER F1 Overpass at ground y=0!
+      [-44, -6],
+      [-50, 14],
+      [-78, 24],
+      [-86, 52],
+      [-64, 78],
+      [-24, 82],
+      [2, 78],
+    ],
+  },
+  // 3. Central F1 Cross Connector (connects Home Straight <-> Med-Lab <-> Underpass Straight <-> GenAI Spur)
+  {
+    id: 'f1-cross-west',
+    width: 7.4,
+    points: [
+      [2, -4],
+      [-16, -4],
+      [-44, -4],
+      [-64, -10],
+    ],
+  },
+  // 4. Explorer Journey Timeline Boulevard (Pulivendula South -> Timeline [34, 54..-2] -> Cable Bridge -> NIIT Campus)
+  {
+    id: 'explorer-timeline',
+    width: 8.6,
+    points: [
+      [2, 74],
+      [18, 72],
+      [34, 62],
+      [34, 30],
+      [34, -2],
+      [26, -10],
+      [26, -24], // Straight onto Cable Bridge!
+      [26, -38],
+      [20, -56],
+      [20, -70],
+      [44, -76],
+    ],
+  },
+  // 5. East Explorer Sanctuary Peninsula Loop (Coffee -> Playground -> Timber Bridge -> Ionic -> Boutique -> NIIT)
+  {
+    id: 'explorer-east-loop',
+    width: 8.4,
+    points: [
+      [34, 66],
+      [62, 66],
+      [80, 48],
+      [74, 24],
+      [70, 10],
+      [70, -4], // Straight onto Timber Arch Bridge!
+      [70, -18],
+      [76, -36],
+      [64, -62],
+      [44, -76],
+    ],
+  },
+  // 6. Central Connector (Home Straight / F1 Pit Garage <-> Timeline Boulevard)
+  {
+    id: 'explorer-mid-link',
+    width: 7.6,
+    points: [
+      [2, 16],
+      [16, 16],
+      [34, 16],
+    ],
   },
 ];
 
-// Smooth sweeping NH-44 F1-meets-highway road splines
-export const ROAD_SPINES: { id: string; points: [number, number][]; width: number }[] = [
-  // 1. Main North-South NH-44 Spine
-  {
-    id: 'spine-south',
-    points: [
-      [0, 70],
-      [0, 44],
-      [0, 17],
-    ],
-    width: 8.8,
-  },
-  {
-    id: 'spine-north',
-    points: [
-      [0, -9.2],
-      [0, -24.5],
-      [0, -42],
-      [0, -58],
-    ],
-    width: 8.8,
-  },
-  // 2. Sweeping West Outer Circuit (passes West Lagoon, crosses Aravalli Timber Bridge)
-  {
-    id: 'west-loop',
-    points: [
-      [0, 54],
-      [-24, 52],
-      [-48, 44],
-      [-52, 24],
-      [-52, -2],
-      [-48, -22],
-      [-48, -44],
-      [-28, -54],
-      [0, -56],
-    ],
-    width: 8.2,
-  },
-  // 3. Sweeping East Peninsula Circuit
-  {
-    id: 'east-loop',
-    points: [
-      [0, 54],
-      [28, 52],
-      [50, 40],
-      [52, 24],
-      [52, 0],
-      [52, -20],
-      [54, -38],
-      [64, -56],
-      [74, -62],
-    ],
-    width: 8.0,
-  },
-  // 4. Center Cross-Boulevard
-  {
-    id: 'cross-west',
-    points: [
-      [-52, 14],
-      [-26, 14],
-      [-13, 4],
-    ],
-    width: 7.4,
-  },
-  {
-    id: 'cross-east',
-    points: [
-      [13, 4],
-      [34, 2],
-      [52, 0],
-    ],
-    width: 7.4,
-  },
-  // 5. NIIT Plaza to Volleyball East Driveway
-  {
-    id: 'niit-east',
-    points: [
-      [0, -58],
-      [14, -62],
-    ],
-    width: 7.4,
-  },
-];
-
-// Secondary warm beige sandstone scenic trails weaving around lagoons & playground
+// Organic warm sandstone/terracotta curved explorer trails around lagoons & playgrounds
 export const TRAIL_SPINES: { id: string; points: [number, number][]; width: number }[] = [
   {
-    id: 'trail-sw-lagoon',
+    id: 'trail-sw-oasis',
     points: [
-      [-12, 48],
-      [-17, 36],
-      [-21, 22],
-      [-24, 15],
-    ],
-    width: 3.4,
-  },
-  {
-    id: 'trail-se-plaza',
-    points: [
-      [11, 20],
-      [22, 26],
-      [36, 32],
-      [48, 28],
-    ],
-    width: 3.4,
-  },
-  {
-    id: 'trail-east-lagoon',
-    points: [
-      [36, 1],
-      [44, -12],
-      [42, -26],
-      [52, -28],
+      [-48, 22],
+      [-54, 34],
+      [-74, 48],
+      [-66, 64],
     ],
     width: 3.2,
   },
+  {
+    id: 'trail-se-coconut',
+    points: [
+      [34, 42],
+      [48, 38],
+      [62, 48],
+      [58, 62],
+    ],
+    width: 3.2,
+  },
+  {
+    id: 'trail-center-lagoon',
+    points: [
+      [34, -6],
+      [44, 0],
+      [56, -2],
+      [66, 6],
+    ],
+    width: 3.0,
+  },
 ];
 
-export const ROUNDABOUT_CENTER: [number, number] = [0, 4];
-export const ROUNDABOUT_INNER_R = 5.4;
-export const ROUNDABOUT_OUTER_R = 13.6;
-
-// Embedded glowing Speed Boost Strips (clean of bridge slopes!)
+// Speed Boost Strips (>>>) placed cleanly on flat high-speed straights
 export const BOOST_STRIPS: BoostStripDef[] = [
-  { id: 'boost-north-exit', x: 0, z: -40.5, rotY: 0 },
-  { id: 'boost-east-combo', x: 20, z: 3.1, rotY: -Math.PI / 2 },
-  { id: 'boost-west-north', x: -48, z: -38.5, rotY: 0 },
-  { id: 'boost-south-east', x: 26, z: 51.8, rotY: -Math.PI / 2 },
+  { id: 'boost-f1-home', x: 2, z: 38, rotY: 0 },
+  { id: 'boost-underpass-south', x: -44, z: -20, rotY: Math.PI },
+  { id: 'boost-timeline-north', x: 26, z: -42, rotY: 0 },
+  { id: 'boost-east-coast', x: 74, z: -38, rotY: 0 },
 ];
 
-// 3 Smooth Stunt Ramps
+// Smooth Stunt Ramps
 export const STUNT_RAMPS: StuntRampDef[] = [
-  { id: 'ramp-east', x: 30, z: 2.3, rotY: -Math.PI / 2 },
-  { id: 'ramp-west', x: -52, z: 35, rotY: 0 },
-  { id: 'ramp-lookout', x: 64, z: -56, rotY: -0.65 },
+  { id: 'ramp-west-straight', x: -84, z: 22, rotY: Math.PI },
+  { id: 'ramp-east-plaza', x: 46, z: 24, rotY: -Math.PI / 2 },
+  { id: 'ramp-north-hill', x: 56, z: -74, rotY: -0.75 },
 ];
 
-// Dedicated stone pull-off bays (all cleanly off active asphalt lanes)
+// Dedicated stone pull-off parking bays (cleanly off active lanes)
 export const PULL_OFF_BAYS: PullOffBay[] = [
-  { id: 'bay-pitswap', x: -16.8, z: 4, w: 6.8, d: 8.6 },
-  { id: 'bay-f1', x: 16.8, z: 4, w: 6.8, d: 8.6 },
-  { id: 'bay-medlab', x: -25, z: 6.5, w: 8.4, d: 6.8 },
-  { id: 'bay-genai', x: -59.5, z: -4, w: 7.6, d: 8.2 },
-  { id: 'bay-yt', x: -56.5, z: -44, w: 7.6, d: 8.2 },
-  { id: 'bay-dhaba', x: -59.5, z: 26, w: 7.6, d: 8.2 },
-  { id: 'bay-tiffin', x: -25, z: 59.5, w: 8.6, d: 7.4 },
-  { id: 'bay-ionic', x: 59.5, z: 0, w: 7.6, d: 8.2 },
-  { id: 'bay-boutique', x: 61.5, z: -34, w: 7.6, d: 8.2 },
-  { id: 'bay-coffee', x: 59.5, z: 26, w: 7.6, d: 8.2 },
-  { id: 'bay-niit', x: -9.5, z: -59, w: 8.2, d: 7.6 },
+  { id: 'bay-pitswap', x: 11, z: 34, w: 6.8, d: 8.6 },
+  { id: 'bay-f1', x: 12, z: 20, w: 7.2, d: 8.4 },
+  { id: 'bay-medlab', x: -16, z: -4, w: 8.4, d: 7.2 },
+  { id: 'bay-genai', x: -64, z: -10, w: 8.4, d: 7.8 },
+  { id: 'bay-yt', x: -62, z: -56, w: 8.2, d: 7.6 },
+  { id: 'bay-dhaba', x: -94, z: 42, w: 7.6, d: 8.4 },
+  { id: 'bay-tiffin', x: 14, z: 84, w: 8.4, d: 7.4 },
+  { id: 'bay-ionic', x: 82, z: -26, w: 7.6, d: 8.2 },
+  { id: 'bay-boutique', x: 72, z: -62, w: 7.6, d: 8.2 },
+  { id: 'bay-coffee', x: 86, z: 46, w: 7.6, d: 8.2 },
+  { id: 'bay-niit', x: 16, z: -70, w: 8.4, d: 7.8 },
 ];
 
 export function sampleRoadNetwork() {
-  const curves: { id: string; width: number; pts: [number, number][] }[] = [];
+  const curves: { id: string; width: number; isF1Circuit: boolean; pts: [number, number][] }[] = [];
   const trails: { id: string; width: number; pts: [number, number][] }[] = [];
   const allPoints: { x: number; z: number; width: number }[] = [];
   const allTrailPoints: { x: number; z: number; width: number }[] = [];
@@ -298,10 +331,15 @@ export function sampleRoadNetwork() {
   for (const spine of ROAD_SPINES) {
     const v3 = spine.points.map(([x, z]) => new THREE.Vector3(x, 0, z));
     const curve = new THREE.CatmullRomCurve3(v3, false, 'centripetal', 0.45);
-    const divisions = Math.max(20, spine.points.length * 10);
+    const divisions = Math.max(24, spine.points.length * 10);
     const sampled = curve.getPoints(divisions);
     const pts: [number, number][] = sampled.map((p) => [p.x, p.z]);
-    curves.push({ id: spine.id, width: spine.width, pts });
+    curves.push({
+      id: spine.id,
+      width: spine.width,
+      isF1Circuit: Boolean(spine.isF1Circuit),
+      pts,
+    });
     pts.forEach(([x, z]) => allPoints.push({ x, z, width: spine.width }));
   }
 
@@ -317,7 +355,7 @@ export function sampleRoadNetwork() {
   const riverV3 = RIVER_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z));
   const riverCurve = new THREE.CatmullRomCurve3(riverV3, false, 'centripetal', 0.5);
   const riverPts: [number, number][] = riverCurve
-    .getPoints(96)
+    .getPoints(110)
     .map((p) => [p.x, p.z]);
 
   return { curves, trails, allPoints, allTrailPoints, riverPts };
@@ -347,15 +385,12 @@ function distanceToPolyline(x: number, z: number, pts: [number, number][]): numb
   return Math.sqrt(minDistSq);
 }
 
-/** Distance from center of main river spine (always >= 0) */
 export function distanceToRiver(x: number, z: number): number {
   return distanceToPolyline(x, z, SAMPLED_NETWORK.riverPts);
 }
 
-/** Signed distance to ANY inner waterway (negative inside water channel / lagoon) */
 export function signedDistanceToWater(x: number, z: number): number {
-  const riverEdge = distanceToRiver(x, z) - RIVER_HALF_WIDTH;
-  let minEdge = riverEdge;
+  let minEdge = distanceToRiver(x, z) - RIVER_HALF_WIDTH;
 
   for (const lg of INNER_LAGOONS) {
     const dx = x - lg.x;
@@ -364,7 +399,6 @@ export function signedDistanceToWater(x: number, z: number): number {
     const sin = Math.sin(lg.rot);
     const lx = dx * cos - dz * sin;
     const lz = dx * sin + dz * cos;
-    // Slight organic trefoil lobe perturbation so lagoons look natural, never ovals
     const theta = Math.atan2(lz, lx);
     const wobble = 1 + 0.14 * Math.sin(theta * 3 + lg.x) + 0.08 * Math.cos(theta * 2);
     const normR = Math.hypot(lx / (lg.rx * wobble), lz / (lg.rz * wobble));
@@ -391,8 +425,8 @@ export function isOnBridge(x: number, z: number): boolean {
 export function isUnderBridgeChannel(x: number, z: number): boolean {
   for (const b of BRIDGES) {
     if (
-      Math.abs(x - b.x) < b.width * 0.65 &&
-      Math.abs(z - b.z) < b.length * 0.34
+      Math.abs(x - b.x) < b.width * 0.68 &&
+      Math.abs(z - b.z) < b.length * 0.36
     ) {
       return true;
     }
@@ -400,7 +434,6 @@ export function isUnderBridgeChannel(x: number, z: number): boolean {
   return false;
 }
 
-/** Smooth C1 raised-cosine bridge deck elevation (0 -> 1.32 -> 0) and surface slope dz */
 export function getBridgeDeckProfile(
   x: number,
   z: number,
@@ -423,17 +456,51 @@ export function getBridgeDeckProfile(
   return null;
 }
 
+/** Smooth C1 raised-cosine deck height & slopeX along the East-West F1 Overpass Flyover */
+export function evalOverpassHeight(dx: number): number {
+  const absDx = Math.abs(dx);
+  const ov = F1_OVERPASS;
+  if (absDx <= ov.flatHalfSpan) return ov.crestHeight;
+  if (absDx <= ov.flatHalfSpan + ov.rampSpan) {
+    const t = (absDx - ov.flatHalfSpan) / ov.rampSpan;
+    return ov.crestHeight * 0.5 * (1 + Math.cos(Math.PI * t));
+  }
+  return -0.05 * (absDx - (ov.flatHalfSpan + ov.rampSpan));
+}
+
+export function getOverpassProfile(
+  x: number,
+  z: number,
+): { y: number; slopeX: number } | null {
+  const ov = F1_OVERPASS;
+  const dx = x - ov.x;
+  const dz = z - ov.z;
+  const totalHalf = ov.length * 0.5;
+  if (Math.abs(dz) <= ov.width * 0.52 && Math.abs(dx) <= totalHalf) {
+    const absDx = Math.abs(dx);
+    const y = evalOverpassHeight(dx);
+    let slopeX = 0;
+    if (absDx > ov.flatHalfSpan && absDx <= ov.flatHalfSpan + ov.rampSpan) {
+      const t = (absDx - ov.flatHalfSpan) / ov.rampSpan;
+      const dYdAbs = (-ov.crestHeight * Math.PI * 0.5 * Math.sin(Math.PI * t)) / ov.rampSpan;
+      slopeX = dx >= 0 ? dYdAbs : -dYdAbs;
+    }
+    return { y, slopeX };
+  }
+  return null;
+}
+
 export function distanceToRoad(x: number, z: number): number {
   let minD = Infinity;
-  const rDist = Math.hypot(x - ROUNDABOUT_CENTER[0], z - ROUNDABOUT_CENTER[1]);
-  if (rDist <= ROUNDABOUT_OUTER_R + 1.5 && rDist >= ROUNDABOUT_INNER_R - 1.5) {
-    minD = Math.min(minD, 0);
+  // Also include F1 Overpass footprint on map distance check
+  const ovDx = Math.abs(x - F1_OVERPASS.x) - F1_OVERPASS.length * 0.5;
+  const ovDz = Math.abs(z - F1_OVERPASS.z) - F1_OVERPASS.width * 0.5;
+  if (ovDx <= 0 && ovDz <= 0) {
+    minD = Math.min(minD, Math.max(ovDx, ovDz));
   } else {
-    minD = Math.min(
-      minD,
-      Math.abs(rDist - (ROUNDABOUT_INNER_R + ROUNDABOUT_OUTER_R) * 0.5) - 4.1,
-    );
+    minD = Math.min(minD, Math.hypot(Math.max(0, ovDx), Math.max(0, ovDz)));
   }
+
   for (const pt of SAMPLED_NETWORK.allPoints) {
     const d = Math.hypot(x - pt.x, z - pt.z) - pt.width * 0.5;
     if (d < minD) minD = d;
@@ -450,7 +517,6 @@ export function distanceToTrail(x: number, z: number): number {
   return minD;
 }
 
-/** Signed distance to island coast: negative = inside island, positive = outside coastline */
 export function signedCoastDistance(x: number, z: number): number {
   const poly = ISLAND_SILHOUETTE;
   let inside = false;
@@ -492,53 +558,52 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Checks if point lies inside a flat paved plaza/bay/road apron (outside bridge spans!) */
 export function isFlatPavedArea(x: number, z: number): boolean {
   if (isUnderBridgeChannel(x, z)) return false;
-  if (distanceToRoad(x, z) < 1.6) return true;
-  if (Math.hypot(x - ROUNDABOUT_CENTER[0], z - ROUNDABOUT_CENTER[1]) < 16.5) return true;
+  if (distanceToRoad(x, z) < 1.8) return true;
   for (const b of PULL_OFF_BAYS) {
-    if (Math.abs(x - b.x) < b.w * 0.5 + 2.2 && Math.abs(z - b.z) < b.d * 0.5 + 2.2) {
+    if (Math.abs(x - b.x) < b.w * 0.5 + 2.4 && Math.abs(z - b.z) < b.d * 0.5 + 2.4) {
       return true;
     }
   }
-  // Plazas: Spawn/Speed Trap, Bowling/Dominoes, NIIT + Volleyball
-  if (Math.abs(x) < 12 && z > 15 && z < 75) return true;
-  if (Math.abs(x - 26) < 11 && z > 20 && z < 46) return true;
-  if (x > -18 && x < 31 && z < -50 && z > -76) return true;
+  // Flat plazas: Start/VIJAY/SpeedTrap, Bowling/Dominoes, NIIT + Volleyball, GenAI Neural Floor
+  if (Math.abs(x - 2) < 12 && z > 18 && z < 84) return true;
+  if (Math.abs(x - 56) < 12 && z > 22 && z < 48) return true;
+  if (x > 6 && x < 58 && z < -54 && z > -88) return true;
+  if (Math.abs(x + 64) < 11 && Math.abs(z + 2) < 12) return true;
+  if (Math.abs(x - 34) < 6 && z > -6 && z < 60) return true; // Journey Timeline Boulevard
   return false;
 }
 
 /**
- * Shared single-source-of-truth terrain heightfield:
- * - Bridges stay arched ABOVE the river while the riverbed beneath dips to y = -0.74
- * - Sloping sandy banks (~5.5 deg) let vehicles drive effortlessly into & out of water
- * - Organic island coastline slopes down into shallow beaches -> ocean seabed
+ * Unified 240x240 heightfield:
+ * - Organic peninsula beaches sloping softly down to ocean seabed
+ * - Winding river & 3 drivable shallow lagoons with smooth ~5.5 deg sandy banks
+ * - Underpass at [-44, -34] strictly y=0 while Overpass sweeps overhead up to y=3.42
+ * - Scenic Aravalli hills framing northern horizon
  */
 export function getTerrainHeight(x: number, z: number): number {
-  const coastSigned = signedCoastDistance(x, z); // negative = inland, 0 = shoreline edge, positive = ocean
-  const waterSigned = signedDistanceToWater(x, z); // negative = waterway center, positive = dry land
+  const coastSigned = signedCoastDistance(x, z);
+  const waterSigned = signedDistanceToWater(x, z);
 
-  // Coastal slope down from +4.5 inward (0.0) across shoreline (0) to outer seabed (-1.85)
   let height = 0.0;
-  if (coastSigned > -4.8) {
-    const tCoast = smoothstep(-4.8, 7.5, coastSigned);
-    height = -1.85 * tCoast;
+  if (coastSigned > -5.2) {
+    const tCoast = smoothstep(-5.2, 8.2, coastSigned);
+    height = -1.9 * tCoast;
   }
 
-  // Smooth river & inner lagoons channel carving (skipped ONLY on non-water paved flats)
   if (!isFlatPavedArea(x, z) || isUnderBridgeChannel(x, z)) {
-    if (waterSigned < 5.2) {
-      const bankSlope = 1 - smoothstep(-1.4, 5.2, waterSigned);
+    if (waterSigned < 5.4) {
+      const bankSlope = 1 - smoothstep(-1.5, 5.4, waterSigned);
       const riverY = RIVERBED_DEPTH * bankSlope;
       height = Math.min(height, riverY);
     }
   }
 
-  // Subtle decorative hill swell near northern Aravalli backdrop (clean of roads/campus)
-  if (!isFlatPavedArea(x, z) && coastSigned < -8 && waterSigned > 6 && z < -70 && Math.abs(x) > 22) {
-    const hillFactor = smoothstep(-70, -82, z) * smoothstep(22, 36, Math.abs(x));
-    height += hillFactor * 0.65;
+  // Rolling Aravalli hills north of campus (clear of roads/plazas/water)
+  if (!isFlatPavedArea(x, z) && coastSigned < -8 && waterSigned > 6 && z < -82 && Math.abs(x - 24) > 22) {
+    const hillFactor = smoothstep(-82, -96, z);
+    height += hillFactor * 0.85;
   }
 
   return height;
@@ -548,9 +613,4 @@ export function getWaterDepthAt(x: number, z: number): number {
   if (isOnBridge(x, z)) return 0;
   const h = getTerrainHeight(x, z);
   return h < WATER_LEVEL ? WATER_LEVEL - h : 0;
-}
-
-export function isVehicleInWater(x: number, z: number, y: number): boolean {
-  if (isOnBridge(x, z)) return false;
-  return y < 0.45 && getWaterDepthAt(x, z) > 0.04;
 }

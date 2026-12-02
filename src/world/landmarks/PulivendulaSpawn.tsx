@@ -87,7 +87,7 @@ export function PulivendulaSpawn() {
   const isNight = timeOfDay === 'night' || timeOfDay === 'sunset';
 
   return (
-    <group>
+    <group position={[2, 0, 6]}>
       <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
         <CuboidCollider args={[0.9, 2.2, 0.9]} position={[-5.8, 2.2, 72.5]} />
         <CuboidCollider args={[0.9, 2.2, 0.9]} position={[5.8, 2.2, 72.5]} />
