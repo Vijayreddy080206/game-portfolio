@@ -210,6 +210,35 @@ export class Modals
             })
         }
 
+        const printBtn = this.element.querySelector('.js-cv-print')
+        if(printBtn)
+        {
+            printBtn.addEventListener('click', () =>
+            {
+                const iframe = document.createElement('iframe')
+                iframe.style.position = 'fixed'
+                iframe.style.right = '0'
+                iframe.style.bottom = '0'
+                iframe.style.width = '0'
+                iframe.style.height = '0'
+                iframe.style.border = '0'
+                iframe.src = 'cv/Vijay_Vardhan_Reddy_CV.pdf'
+                document.body.appendChild(iframe)
+                iframe.onload = () =>
+                {
+                    try
+                    {
+                        iframe.contentWindow.focus()
+                        iframe.contentWindow.print()
+                    }
+                    catch
+                    {
+                        window.open('cv/Vijay_Vardhan_Reddy_CV.pdf', '_blank', 'noopener,noreferrer')
+                    }
+                }
+            })
+        }
+
         const grid = this.element.querySelector('.js-cv-projects')
         if(grid)
         {

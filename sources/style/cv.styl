@@ -368,25 +368,68 @@
     display none !important
 
 @media print
+    @page
+        size letter
+        margin 0.4in
+
     html, body, .game, .modals
         position static !important
+        width auto !important
         height auto !important
         overflow visible !important
         background #ffffff !important
         color #111111 !important
 
-    .js-canvas, .menu-trigger, .map-trigger, .cv-trigger, .cv-actions, .js-notifications, .js-touch-buttons
+    .js-canvas, .menu-trigger, .map-trigger, .cv-trigger, .cv-actions, .cv-kicker, .cv-extra-section, .js-notifications, .js-touch-buttons
         display none !important
 
-    .cv-modal .container
+    .cv-modal .container,
+    .cv-modal .cv-content,
+    .cv-modal .cv-scroll
+        display block !important
         width 100% !important
+        max-width none !important
+        height auto !important
         max-height none !important
+        overflow visible !important
+        padding 0 !important
         background #ffffff !important
         color #111111 !important
         border none !important
         box-shadow none !important
+        backdrop-filter none !important
 
     .cv-modal *
         color #111111 !important
-        border-color #cccccc !important
+        border-color #d0d0d0 !important
         background transparent !important
+        font-family Georgia, "Times New Roman", serif !important
+
+    .cv-modal .cv-header
+        text-align center
+        display block !important
+        padding-bottom 6px !important
+        margin-bottom 6px !important
+
+    .cv-modal .cv-name
+        font-size 16pt !important
+
+    .cv-modal .cv-links
+        justify-content center !important
+
+    .cv-modal .cv-heading
+        font-size 10pt !important
+        margin 6px 0 4px 0 !important
+        border-bottom 1px solid #222222 !important
+
+    .cv-modal .cv-feature-card,
+    .cv-modal .cv-row,
+    .cv-modal .cv-skill-row
+        padding 3px 0 !important
+        border none !important
+
+    .cv-modal .cv-bullets,
+    .cv-modal .cv-row,
+    .cv-modal .cv-skill-row
+        font-size 9pt !important
+        line-height 1.28 !important
