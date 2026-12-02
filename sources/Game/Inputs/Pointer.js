@@ -54,7 +54,8 @@ export class Pointer
 
         addEventListener('mouseup', (_event) =>
         {
-            _event.preventDefault()
+            if(_event.target === this.element)
+                _event.preventDefault()
 
             this.upcomingDown = false
         })

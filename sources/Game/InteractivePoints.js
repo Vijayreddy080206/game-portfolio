@@ -348,7 +348,7 @@ export class InteractivePoints
          */
         item.intersect = this.game.rayCursor.addIntersect({
             active: false,
-            shape: new THREE.Sphere(newPosition, 0.75),
+            shape: new THREE.Sphere(newPosition, 1.35),
             onClick: () =>
             {
                 if(item.state !== InteractivePoints.STATE_HIDDEN)

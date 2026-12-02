@@ -52,9 +52,24 @@ export class SocialArea extends Area
                 () =>
                 {
                     if(link.url)
-                        window.open(link.url, '_blank')
+                    {
+                        if(link.url.startsWith('mailto:'))
+                        {
+                            window.location.href = link.url
+                        }
+                        else
+                        {
+                            const anchor = document.createElement('a')
+                            anchor.href = link.url
+                            anchor.target = '_blank'
+                            anchor.rel = 'noopener noreferrer'
+                            anchor.click()
+                        }
+                    }
                     else if(link.modal)
+                    {
                         this.game.modals.open(link.modal)
+                    }
                 },
                 () =>
                 {

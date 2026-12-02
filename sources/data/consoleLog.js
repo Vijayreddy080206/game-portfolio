@@ -16,7 +16,7 @@ const text = `
 ╔═ Connect ══════════════════════════════╗
 ║ GitHub   ⇒ https://github.com/Vijayreddy080206
 ║ LinkedIn ⇒ https://www.linkedin.com/in/vijay-vardhan-reddy-yammanuru-09472837b
-║ Email    ⇒ vijayvardhanreddyyammanuru@gmail.com
+║ Email    ⇒ vijayvardhanreddy.yammanuru23@st.niituniversity.in
 ║ Portfolio⇒ https://github.com/Vijayreddy080206/game-portfolio
 ╚════════════════════════════════════════╝
 

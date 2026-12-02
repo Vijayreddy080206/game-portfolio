@@ -210,38 +210,34 @@ export class Modals
             })
         }
 
-        const printBtn = this.element.querySelector('.js-cv-print')
-        if(printBtn)
-        {
-            printBtn.addEventListener('click', () =>
-            {
-                window.print()
-            })
-        }
-
         const grid = this.element.querySelector('.js-cv-projects')
         if(grid)
         {
+            const featuredTitles = new Set([
+                'GenAI University Assistant',
+                'Multi-Agent YouTube Studio',
+                'Hospital Readmission & Fairness'
+            ])
             const summaries = {
-                'F1 Race Strategy Engine': 'Monte Carlo Tree Search pit-wall strategy simulator with live tyre degradation modeling and real-time WebSocket telemetry dashboards.',
-                'Engineer GP — F1 24 AI': 'Live F1 24 AI race engineer processing UDP telemetry, sector deltas, rival gaps, ERS battery, fuel load, and weather radar for pit-wall audio coaching.',
-                'Ionic Pulse UHNI Wealth MIS': 'Automated ₹850 Cr UHNI wealth reconciliation suite with MySQL/Python pipelines, a 2-page Power BI executive dashboard, and Excel exception reporting.',
-                'GenAI University Assistant': 'Production RAG platform with PII scrubbing, Google OAuth 2.0, multi-tier Docker microservices (Nginx/Express/FastAPI), CI/CD, and 18 automated tests.',
-                'Multi-Agent YouTube Studio': 'Cyclic Actor-Critic multi-agent studio orchestrating scriptwriting, quality rubrics, and parallel SEO/thumbnail optimization agents.',
-                'NeuroLens EdTech Analyzer': 'Cognitive-load video analytics platform powered by Meta’s TRIBE v2 neural model to measure learner engagement and complexity.',
-                'Memory Forensics (MFAT)': 'Automated memory dump forensics & YARA malware scanning capstone with full-stack MERN dashboard and Jenkins CI/CD pipeline.',
-                'Hospital Readmission & Fairness': 'Clinical diabetes readmission pipeline comparing Logistic Regression, Decision Trees, and Random Forest with demographic subgroup fairness evaluation.',
-                'Hoshitha Boutique (MERN)': 'End-to-end full-stack e-commerce web application built from Figma designs with secure authentication, deployed on Vercel and Render.'
+                'F1 Race Strategy Engine': 'MCTS pit-wall simulator with tyre degradation modeling and live WebSocket telemetry dashboards.',
+                'Engineer GP — F1 24 AI': 'Real-time F1 24 AI race engineer processing UDP telemetry, sector deltas, ERS, fuel & weather.',
+                'Ionic Pulse UHNI Wealth MIS': 'Automated ₹850 Cr UHNI wealth reconciliation suite with MySQL, Python, Power BI & DAX.',
+                'NeuroLens EdTech Analyzer': 'Cognitive-load video analytics powered by Meta TRIBE v2, PyTorch & FFmpeg.',
+                'Memory Forensics (MFAT)': 'Automated RAM dump forensics & YARA scanning platform with MERN & Jenkins CI/CD.',
+                'Hoshitha Boutique (MERN)': 'End-to-end MERN e-commerce web app built from Figma designs, deployed on Vercel & Render.'
             }
 
             grid.innerHTML = ''
             for(const proj of projectsData)
             {
+                if(featuredTitles.has(proj.title))
+                    continue
+
                 const card = document.createElement('a')
                 card.className = 'cv-project-card'
                 card.href = proj.url
                 card.target = '_blank'
-                card.rel = 'noreferrer'
+                card.rel = 'noopener noreferrer'
 
                 const titleEl = document.createElement('div')
                 titleEl.className = 'cv-project-title'

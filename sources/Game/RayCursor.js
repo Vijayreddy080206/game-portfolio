@@ -216,5 +216,43 @@ export class RayCursor
         {
             this.testIntersects(action.trigger)
         })
+
+        // Trigger onClick synchronously inside genuine DOM click so popup blockers never block external links
+        this.game.canvasElement.addEventListener('click', (event) =>
+        {
+            const distance = Math.hypot(this.deltaCursor.x, this.deltaCursor.y)
+            if(distance >= 25)
+                return
+
+            const intersects = this.intersects.filter(intersect => intersect.active)
+            if(!intersects.length)
+                return
+
+            const ndcPointer = new THREE.Vector2(
+                (event.clientX / this.game.viewport.width) * 2 - 1,
+                - ((event.clientY / this.game.viewport.height) * 2 - 1),
+            )
+            this.raycaster.setFromCamera(ndcPointer, this.game.view.camera)
+
+            for(const intersect of intersects)
+            {
+                let isIntersecting = false
+                if(intersect.shape instanceof THREE.Sphere)
+                    isIntersecting = this.raycaster.ray.intersectsSphere(intersect.shape)
+                if(intersect.shape instanceof THREE.Box3)
+                    isIntersecting = this.raycaster.ray.intersectsBox(intersect.shape)
+                if(intersect.shape instanceof THREE.Plane)
+                    isIntersecting = this.raycaster.ray.intersectsPlane(intersect.shape)
+                if(intersect.shape instanceof THREE.Mesh)
+                    isIntersecting = this.raycaster.intersectObject(intersect.shape).length
+
+                if(isIntersecting && typeof intersect.onClick === 'function')
+                {
+                    intersect.isDown = false
+                    intersect.onClick()
+                    break
+                }
+            }
+        })
     }
 }

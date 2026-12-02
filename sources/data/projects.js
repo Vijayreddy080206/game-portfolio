@@ -74,7 +74,7 @@ export default [
     {
         title: 'Multi-Agent YouTube Studio',
         titleSmall: [ 'Multi-Agent', 'YT Studio' ],
-        url: 'https://github.com/Vijayreddy080206',
+        url: 'https://github.com/Vijayreddy080206/youtube-script-writting-agent-',
         attributes:
         {
             role: [ 'LangGraph', 'FastAPI', 'React 19' ],
@@ -128,7 +128,7 @@ export default [
     {
         title: 'Hospital Readmission & Fairness',
         titleSmall: [ 'Hospital ML', '& Fairness' ],
-        url: 'https://github.com/Vijayreddy080206',
+        url: 'https://github.com/Vijayreddy080206/Hospital-Patient-Readmission-Risk-Prediction',
         attributes:
         {
             role: [ 'Scikit-learn', 'Pandas', 'ML Audit' ],
