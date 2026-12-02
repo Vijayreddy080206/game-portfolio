@@ -37,30 +37,32 @@ export function PulivendulaSpawn() {
 
   const { courtyardGeo, bannerTex } = useMemo(() => {
     const boxes: VoxelBox[] = [
-      // Warm terracotta courtyard tiles around [0, 58..66]
-      { x: 0, y: 0.014, z: 60, w: 18, h: 0.025, d: 13, color: '#D98A63' },
-      { x: -6.5, y: 0.02, z: 60, w: 3.6, h: 0.03, d: 11, color: '#E5A47E' },
-      { x: 6.5, y: 0.02, z: 60, w: 3.6, h: 0.03, d: 11, color: '#E5A47E' },
-      // AP 04 starting grid white stripes
-      { x: -1.8, y: 0.025, z: 54.6, w: 0.35, h: 0.02, d: 2.2, color: '#F8FAFC' },
-      { x: 1.8, y: 0.025, z: 54.6, w: 0.35, h: 0.02, d: 2.2, color: '#F8FAFC' },
-      { x: 0, y: 0.025, z: 53.6, w: 3.95, h: 0.02, d: 0.35, color: '#F8FAFC' },
-      // Traditional South Indian archway pillars behind spawn (z = 64.5)
-      { x: -5.8, y: 2.1, z: 64.5, w: 1.4, h: 4.2, d: 1.4, color: '#C87D55' },
-      { x: 5.8, y: 2.1, z: 64.5, w: 1.4, h: 4.2, d: 1.4, color: '#C87D55' },
-      { x: -5.8, y: 0.45, z: 64.5, w: 2.0, h: 0.9, d: 2.0, color: '#A55E3A' },
-      { x: 5.8, y: 0.45, z: 64.5, w: 2.0, h: 0.9, d: 2.0, color: '#A55E3A' },
-      { x: -5.8, y: 4.45, z: 64.5, w: 1.8, h: 0.55, d: 1.8, color: '#F59E0B' },
-      { x: 5.8, y: 4.45, z: 64.5, w: 1.8, h: 0.55, d: 1.8, color: '#F59E0B' },
-      // Overhead sculpted archway lintel
-      { x: 0, y: 4.25, z: 64.5, w: 12.8, h: 1.0, d: 1.2, color: '#B45309' },
-      { x: 0, y: 5.0, z: 64.5, w: 9.2, h: 0.55, d: 0.95, color: '#D97706' },
-      { x: 0, y: 5.55, z: 64.5, w: 2.2, h: 0.65, d: 0.8, color: '#FACC15' },
-      // Corner planters
-      { x: -7.8, y: 0.4, z: 57, w: 1.5, h: 0.8, d: 1.5, color: '#A55E3A' },
-      { x: 7.8, y: 0.4, z: 57, w: 1.5, h: 0.8, d: 1.5, color: '#A55E3A' },
-      { x: -7.8, y: 1.15, z: 57, w: 1.2, h: 0.9, d: 1.2, color: '#4CA030' },
-      { x: 7.8, y: 1.15, z: 57, w: 1.2, h: 0.9, d: 1.2, color: '#4CA030' },
+      // Warm terracotta courtyard tiles around [0, 68] (Spawn is [0, 64])
+      { x: 0, y: 0.014, z: 68, w: 19, h: 0.025, d: 13, color: '#D98A63' },
+      { x: -6.8, y: 0.02, z: 68, w: 3.8, h: 0.03, d: 11, color: '#E5A47E' },
+      { x: 6.8, y: 0.02, z: 68, w: 3.8, h: 0.03, d: 11, color: '#E5A47E' },
+      // AP 04 starting grid white stripes at z = 62.6
+      { x: -1.8, y: 0.028, z: 62.6, w: 0.35, h: 0.02, d: 2.2, color: '#F8FAFC' },
+      { x: 1.8, y: 0.028, z: 62.6, w: 0.35, h: 0.02, d: 2.2, color: '#F8FAFC' },
+      { x: 0, y: 0.028, z: 61.6, w: 3.95, h: 0.02, d: 0.35, color: '#F8FAFC' },
+      // Traditional South Indian archway pillars behind spawn (z = 72.5)
+      { x: -5.8, y: 2.1, z: 72.5, w: 1.4, h: 4.2, d: 1.4, color: '#C87D55' },
+      { x: 5.8, y: 2.1, z: 72.5, w: 1.4, h: 4.2, d: 1.4, color: '#C87D55' },
+      { x: -5.8, y: 0.45, z: 72.5, w: 2.0, h: 0.9, d: 2.0, color: '#A55E3A' },
+      { x: 5.8, y: 0.45, z: 72.5, w: 2.0, h: 0.9, d: 2.0, color: '#A55E3A' },
+      { x: -5.8, y: 4.45, z: 72.5, w: 1.8, h: 0.55, d: 1.8, color: '#F59E0B' },
+      { x: 5.8, y: 4.45, z: 72.5, w: 1.8, h: 0.55, d: 1.8, color: '#F59E0B' },
+      // Sculpted lintel
+      { x: 0, y: 4.25, z: 72.5, w: 12.8, h: 1.0, d: 1.2, color: '#B45309' },
+      { x: 0, y: 5.0, z: 72.5, w: 9.2, h: 0.55, d: 0.95, color: '#D97706' },
+      { x: 0, y: 5.55, z: 72.5, w: 2.2, h: 0.65, d: 0.8, color: '#FACC15' },
+      // Courtyard warm clay walls & corner planters
+      { x: -8.5, y: 0.45, z: 68, w: 0.9, h: 0.9, d: 8.4, color: '#C87D55' },
+      { x: 8.5, y: 0.45, z: 68, w: 0.9, h: 0.9, d: 8.4, color: '#C87D55' },
+      { x: -8.2, y: 0.4, z: 63.5, w: 1.5, h: 0.8, d: 1.5, color: '#A55E3A' },
+      { x: 8.2, y: 0.4, z: 63.5, w: 1.5, h: 0.8, d: 1.5, color: '#A55E3A' },
+      { x: -8.2, y: 1.15, z: 63.5, w: 1.2, h: 0.9, d: 1.2, color: '#72A843' },
+      { x: 8.2, y: 1.15, z: 63.5, w: 1.2, h: 0.9, d: 1.2, color: '#72A843' },
     ];
     return {
       courtyardGeo: buildVoxelGeometry(boxes),
@@ -82,32 +84,30 @@ export function PulivendulaSpawn() {
     }
   });
 
-  const isNight = timeOfDay === 'night';
+  const isNight = timeOfDay === 'night' || timeOfDay === 'sunset';
 
   return (
     <group>
       <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
-        <CuboidCollider args={[0.9, 2.2, 0.9]} position={[-5.8, 2.2, 64.5]} />
-        <CuboidCollider args={[0.9, 2.2, 0.9]} position={[5.8, 2.2, 64.5]} />
-        <CuboidCollider args={[0.8, 0.7, 0.8]} position={[-7.8, 0.7, 57]} />
-        <CuboidCollider args={[0.8, 0.7, 0.8]} position={[7.8, 0.7, 57]} />
+        <CuboidCollider args={[0.9, 2.2, 0.9]} position={[-5.8, 2.2, 72.5]} />
+        <CuboidCollider args={[0.9, 2.2, 0.9]} position={[5.8, 2.2, 72.5]} />
+        <CuboidCollider args={[0.5, 0.5, 4.4]} position={[-8.5, 0.5, 68]} />
+        <CuboidCollider args={[0.5, 0.5, 4.4]} position={[8.5, 0.5, 68]} />
       </RigidBody>
 
       <mesh geometry={courtyardGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
 
-      {/* Courtyard Arch Signboard */}
-      <mesh position={[0, 4.25, 63.88]}>
+      <mesh position={[0, 4.25, 71.88]}>
         <planeGeometry args={[8.4, 1.85]} />
         <meshStandardMaterial
           map={bannerTex}
           emissive="#FEF3C7"
           emissiveMap={bannerTex}
-          emissiveIntensity={isNight ? 0.9 : 0.2}
+          emissiveIntensity={isNight ? 0.95 : 0.22}
         />
       </mesh>
 
-      {/* Swaying welcome flag finial */}
-      <mesh ref={bannerFlagRef} position={[0, 6.4, 64.5]} castShadow>
+      <mesh ref={bannerFlagRef} position={[0, 6.4, 72.5]} castShadow>
         <boxGeometry args={[0.14, 1.2, 0.14]} />
         <meshStandardMaterial color="#F8FAFC" roughness={0.7} />
         <mesh position={[0.55, 0.35, 0]}>
@@ -116,15 +116,14 @@ export function PulivendulaSpawn() {
         </mesh>
       </mesh>
 
-      {/* Warm archway lantern glow at night */}
       {isNight && (
         <>
-          <pointLight position={[0, 3.4, 62]} color="#FDBA74" intensity={6} distance={16} />
-          <mesh position={[-5.8, 3.6, 63.75]}>
+          <pointLight position={[0, 3.4, 70]} color="#FDBA74" intensity={6} distance={16} />
+          <mesh position={[-5.8, 3.6, 71.75]}>
             <boxGeometry args={[0.45, 0.45, 0.15]} />
             <meshStandardMaterial color="#FEF08A" emissive="#FACC15" emissiveIntensity={2.5} />
           </mesh>
-          <mesh position={[5.8, 3.6, 63.75]}>
+          <mesh position={[5.8, 3.6, 71.75]}>
             <boxGeometry args={[0.45, 0.45, 0.15]} />
             <meshStandardMaterial color="#FEF08A" emissive="#FACC15" emissiveIntensity={2.5} />
           </mesh>

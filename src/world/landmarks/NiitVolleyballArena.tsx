@@ -81,14 +81,14 @@ export function NiitVolleyballArena() {
 
   const { archGeo, courtGeo, ballGeo, niitBannerTex } = useMemo(() => {
     const aBoxes: VoxelBox[] = [
-      { x: 0, y: 0.014, z: -69, w: 28, h: 0.025, d: 12, color: '#5BB53B' },
-      { x: -7.2, y: 2.8, z: -64, w: 2.0, h: 5.6, d: 2.0, color: '#991B1B' },
-      { x: 7.2, y: 2.8, z: -64, w: 2.0, h: 5.6, d: 2.0, color: '#991B1B' },
-      { x: -7.2, y: 0.5, z: -64, w: 2.6, h: 1.0, d: 2.6, color: '#F5F5F0' },
-      { x: 7.2, y: 0.5, z: -64, w: 2.6, h: 1.0, d: 2.6, color: '#F5F5F0' },
-      { x: 0, y: 5.4, z: -64, w: 16.4, h: 1.3, d: 1.6, color: '#14532D' },
-      { x: 0, y: 6.35, z: -64, w: 12.2, h: 0.65, d: 1.2, color: '#F5F5F0' },
-      { x: 0, y: 6.95, z: -64, w: 3.4, h: 0.65, d: 1.0, color: '#22C55E' },
+      { x: 0, y: 0.014, z: -72, w: 28, h: 0.025, d: 12, color: '#78B452' },
+      { x: -7.2, y: 2.8, z: -67.5, w: 2.0, h: 5.6, d: 2.0, color: '#991B1B' },
+      { x: 7.2, y: 2.8, z: -67.5, w: 2.0, h: 5.6, d: 2.0, color: '#991B1B' },
+      { x: -7.2, y: 0.5, z: -67.5, w: 2.6, h: 1.0, d: 2.6, color: '#F5F5F0' },
+      { x: 7.2, y: 0.5, z: -67.5, w: 2.6, h: 1.0, d: 2.6, color: '#F5F5F0' },
+      { x: 0, y: 5.4, z: -67.5, w: 16.4, h: 1.3, d: 1.6, color: '#14532D' },
+      { x: 0, y: 6.35, z: -67.5, w: 12.2, h: 0.65, d: 1.2, color: '#F5F5F0' },
+      { x: 0, y: 6.95, z: -67.5, w: 3.4, h: 0.65, d: 1.0, color: '#22C55E' },
     ];
 
     const cBoxes: VoxelBox[] = [
@@ -263,12 +263,12 @@ export function NiitVolleyballArena() {
         }}
       >
         <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
-          <CuboidCollider args={[1.3, 2.8, 1.3]} position={[-7.2, 2.8, -64]} />
-          <CuboidCollider args={[1.3, 2.8, 1.3]} position={[7.2, 2.8, -64]} />
+          <CuboidCollider args={[1.3, 2.8, 1.3]} position={[-7.2, 2.8, -67.5]} />
+          <CuboidCollider args={[1.3, 2.8, 1.3]} position={[7.2, 2.8, -67.5]} />
         </RigidBody>
         <mesh geometry={archGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
 
-        <mesh position={[0, 5.4, -63.18]}>
+        <mesh position={[0, 5.4, -66.68]}>
           <planeGeometry args={[10.4, 2.0]} />
           <meshStandardMaterial
             map={niitBannerTex}
@@ -278,7 +278,7 @@ export function NiitVolleyballArena() {
           />
         </mesh>
 
-        <mesh ref={flagRef} position={[0, 7.8, -64]} castShadow>
+        <mesh ref={flagRef} position={[0, 7.8, -67.5]} castShadow>
           <boxGeometry args={[0.14, 1.3, 0.14]} />
           <meshStandardMaterial color="#F8FAFC" />
           <mesh position={[0.6, 0.35, 0]}>

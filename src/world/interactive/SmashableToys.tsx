@@ -83,6 +83,7 @@ export function SmashableToys() {
   const wokenLettersRef = useRef<Set<number>>(new Set());
   const lastShockNonceRef = useRef(shockwaveState.nonce);
 
+  // V I J A Y placed at z = 47 cleanly between Spawn (z=64) and Highway Gantry (z=35)
   const letterCubes = useMemo<CubeDef[]>(() => {
     const cubes: CubeDef[] = [];
     const cubeSize = 0.6;
@@ -97,7 +98,7 @@ export function SmashableToys() {
           if (letter.rows[r][c] === '#') {
             const x = cursorX + c * step;
             const y = (rows - 1 - r) * step + cubeSize * 0.5 + 0.02;
-            const z = 40;
+            const z = 47;
             cubes.push({
               id: `${lIdx}-${r}-${c}`,
               letterIdx: lIdx,
@@ -127,46 +128,44 @@ export function SmashableToys() {
     });
   };
 
-  // 18 knockable orange/white traffic cones kept cleanly off dashes & bays
+  // Knockable cones along clean curved road edges
   const conePositions = useMemo<[number, number, number][]>(
     () => [
-      [-3.8, 0.5, 45.2],
-      [3.8, 0.5, 45.2],
-      [-3.8, 0.5, 31],
-      [3.8, 0.5, 31],
-      [-3.8, 0.5, 13],
-      [3.8, 0.5, 13],
-      [-3.8, 0.5, -2],
-      [3.8, 0.5, -2],
-      [-3.8, 0.5, -18],
-      [3.8, 0.5, -18],
-      [-16, 0.5, 44.6],
-      [-32, 0.5, 44.6],
-      [16, 0.5, 44.6],
-      [32, 0.5, 44.6],
-      [-42.2, 0.5, 16],
-      [-42.2, 0.5, -18],
-      [42.2, 0.5, 16],
-      [42.2, 0.5, -18],
+      [-3.8, 0.5, 58],
+      [3.8, 0.5, 58],
+      [-3.8, 0.5, 30],
+      [3.8, 0.5, 30],
+      [-3.8, 0.5, 19],
+      [3.8, 0.5, 19],
+      [-48.5, 0.5, 14],
+      [-48.5, 0.5, -14],
+      [-44.5, 0.5, -30],
+      [-51.5, 0.5, -30],
+      [48.5, 0.5, 12],
+      [48.5, 0.5, -12],
+      [16, 0.5, 52.8],
+      [-16, 0.5, 52.8],
+      [-16, 0.5, -55],
+      [16, 0.5, 1.8],
     ],
     [],
   );
 
-  // Stacked wooden dhaba crates tucked neatly beside Dhaba & Tiffin lawns
+  // Stacked wooden crates near South-West Tiffin & North-West Hill
   const cratePositions = useMemo<[number, number, number][]>(
     () => [
-      [-38.5, 0.4, 28],
-      [-37.6, 0.4, 28],
-      [-36.7, 0.4, 28],
-      [-38.05, 1.2, 28],
-      [-37.15, 1.2, 28],
-      [-37.6, 2.0, 28],
-      [-32.5, 0.4, 56],
-      [-31.6, 0.4, 56],
-      [-30.7, 0.4, 56],
-      [-32.05, 1.2, 56],
-      [-31.15, 1.2, 56],
-      [-31.6, 2.0, 56],
+      [-40, 0.4, 34],
+      [-39.1, 0.4, 34],
+      [-38.2, 0.4, 34],
+      [-39.55, 1.2, 34],
+      [-38.65, 1.2, 34],
+      [-39.1, 2.0, 34],
+      [-34, 0.4, -36],
+      [-33.1, 0.4, -36],
+      [-32.2, 0.4, -36],
+      [-33.55, 1.2, -36],
+      [-32.65, 1.2, -36],
+      [-33.1, 2.0, -36],
     ],
     [],
   );
@@ -184,21 +183,15 @@ export function SmashableToys() {
       { x: 0, y: 0, z: 0, w: 0.81, h: 0.14, d: 0.81, color: '#8F5A2B' },
     ]);
 
-    // Redesigned Speed Trap Gantry with cleanly separated upper & lower display bars
     const gGeo = buildVoxelGeometry([
-      // Left & right structural pillars outside road curbs
       { x: -5.6, y: 2.8, z: 0, w: 0.8, h: 5.6, d: 0.8, color: '#1E1E24' },
       { x: 5.6, y: 2.8, z: 0, w: 0.8, h: 5.6, d: 0.8, color: '#1E1E24' },
       { x: -5.6, y: 0.45, z: 0, w: 1.15, h: 0.9, d: 1.15, color: '#E10600' },
       { x: 5.6, y: 0.45, z: 0, w: 1.15, h: 0.9, d: 1.15, color: '#E10600' },
-      // Lower telemetry truss beam (holds BEST: XXX KM/H panel)
       { x: 0, y: 4.15, z: 0, w: 12.0, h: 0.95, d: 0.9, color: '#18181B' },
-      // Vertical spacer struts between upper & lower LED bars
       { x: -3.6, y: 4.88, z: 0, w: 0.35, h: 0.55, d: 0.55, color: '#334155' },
       { x: 3.6, y: 4.88, z: 0, w: 0.35, h: 0.55, d: 0.55, color: '#334155' },
-      // Upper title header truss beam (holds NH-44 F1 SPEED TRAP panel)
       { x: 0, y: 5.55, z: 0, w: 12.0, h: 0.85, d: 0.9, color: '#1E1E24' },
-      // Top red/white F1 checkered crown
       { x: -4.0, y: 6.1, z: 0, w: 1.6, h: 0.25, d: 0.96, color: '#E10600' },
       { x: -2.0, y: 6.1, z: 0, w: 1.6, h: 0.25, d: 0.96, color: '#F8FAFC' },
       { x: 0, y: 6.1, z: 0, w: 1.6, h: 0.25, d: 0.96, color: '#E10600' },
@@ -263,7 +256,6 @@ export function SmashableToys() {
     });
   }, [resetNonce, letterCubes, conePositions, cratePositions]);
 
-  // Apply radial H-horn shockwave impulse to nearby cones, crates, and VIJAY cubes
   useFrame(() => {
     if (shockwaveState.nonce !== lastShockNonceRef.current) {
       lastShockNonceRef.current = shockwaveState.nonce;
@@ -340,7 +332,7 @@ export function SmashableToys() {
         </RigidBody>
       ))}
 
-      {/* 18 Knockable Traffic Cones */}
+      {/* Knockable Traffic Cones */}
       {conePositions.map((pos, idx) => (
         <RigidBody
           key={idx}
@@ -364,7 +356,7 @@ export function SmashableToys() {
         </RigidBody>
       ))}
 
-      {/* Stacked Wooden Dhaba Crates */}
+      {/* Stacked Wooden Crates */}
       {cratePositions.map((pos, idx) => (
         <RigidBody
           key={idx}
@@ -388,7 +380,7 @@ export function SmashableToys() {
         </RigidBody>
       ))}
 
-      {/* F1 Speed Trap Gate Gantry at [0, 18] — Dual Separated LED Bars */}
+      {/* F1 Speed Trap Gate Gantry at [0, 22] */}
       <group position={[SPEED_TRAP_COORDS[0], 0, SPEED_TRAP_COORDS[1]]}>
         <RigidBody
           type="fixed"
@@ -400,7 +392,6 @@ export function SmashableToys() {
         </RigidBody>
         <mesh geometry={gantryGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
 
-        {/* Upper Title Panel (Front +Z & Back -Z) */}
         <mesh position={[0, 5.55, 0.47]}>
           <planeGeometry args={[7.2, 0.78]} />
           <meshStandardMaterial
@@ -420,7 +411,6 @@ export function SmashableToys() {
           />
         </mesh>
 
-        {/* Lower Live Best Speed Panel (Clean vertical separation) */}
         <mesh position={[0, 4.15, 0.47]}>
           <planeGeometry args={[7.2, 0.88]} />
           <meshStandardMaterial

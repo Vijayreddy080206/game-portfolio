@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { driveInput, liveVehiclePose, shockwaveState } from './inputState';
+import { distanceToRoad, isOnBridge } from '../world/islandLayout';
 import { useWorldStore } from '../store/useWorldStore';
 
 const MAX_SKIDS = 260;
@@ -23,22 +24,9 @@ interface PuffParticle {
 
 const _dummy = new THREE.Object3D();
 const _smokeColor = new THREE.Color('#E2E8F0');
-const _grassDustColor = new THREE.Color('#A3BE6D');
+const _grassDustColor = new THREE.Color('#C5A374');
 const _boostOrange = new THREE.Color('#FB923C');
-const _boostCyan = new THREE.Color('#38BDF8');
-
-function isApproxOnGrass(x: number, z: number): boolean {
-  // Check main asphalt & plaza bands quickly without allocations
-  if (Math.abs(x) < 4.4 && z >= -62 && z <= 64) return false;
-  if (Math.abs(z - 48) < 4.4 && Math.abs(x) <= 51) return false;
-  if (Math.abs(z + 46.5) < 4.0 && Math.abs(x) <= 51) return false;
-  if (Math.abs(x - 46) < 4.6 && Math.abs(z) <= 52) return false;
-  if (Math.abs(x + 46) < 4.6 && Math.abs(z) <= 52) return false;
-  if (Math.abs(z - 12) < 3.6 && x <= 0 && x >= -46) return false;
-  if (Math.abs(z + 6) < 3.6 && x >= 0 && x <= 46) return false;
-  if (Math.abs(z - 6) < 4.8 && Math.abs(x) <= 14) return false;
-  return true;
-}
+const _boostCyan = new THREE.Color('#22D3EE');
 
 export function DrivingEffects() {
   const vehicleType = useWorldStore((s) => s.vehicleType);
@@ -48,7 +36,7 @@ export function DrivingEffects() {
   const shockRingRef = useRef<THREE.Mesh>(null);
 
   const skidHeadRef = useRef(0);
-  const lastSkidPosRef = useRef({ x: 0, z: 56 });
+  const lastSkidPosRef = useRef({ x: 0, z: 64 });
   const puffAccumRef = useRef(0);
   const puffHeadRef = useRef(0);
   const lastShockNonceRef = useRef(shockwaveState.nonce);
@@ -72,7 +60,6 @@ export function DrivingEffects() {
     [],
   );
 
-  // Initialize pooled instances hidden below terrain
   useEffect(() => {
     if (skidMeshRef.current) {
       _dummy.position.set(0, -30, 0);
@@ -126,15 +113,28 @@ export function DrivingEffects() {
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const { x, y, z, yaw, speedKmh, isDrifting, isBoosting, isAirborne } =
-      liveVehiclePose;
+    const {
+      x,
+      y,
+      z,
+      yaw,
+      speedKmh,
+      isDrifting,
+      isBoosting,
+      isBoostPadActive,
+      isAirborne,
+    } = liveVehiclePose;
 
     const steeringActive = driveInput.left || driveInput.right;
     const hardTurn = steeringActive && speedKmh > 38;
-    const onGrass = isApproxOnGrass(x, z);
+    const onOffroad = distanceToRoad(x, z) > 0.6 && !isOnBridge(x, z);
 
-    // 1. Tire Skidmarks Ring Buffer
-    if (!isAirborne && (isDrifting || hardTurn || (isBoosting && speedKmh > 8 && speedKmh < 55))) {
+    // 1. Twin Tire Skidmarks Ring Buffer
+    if (
+      !isAirborne &&
+      !isOnBridge(x, z) &&
+      (isDrifting || hardTurn || (isBoosting && speedKmh > 8 && speedKmh < 55))
+    ) {
       const dist = Math.hypot(
         x - lastSkidPosRef.current.x,
         z - lastSkidPosRef.current.z,
@@ -155,7 +155,7 @@ export function DrivingEffects() {
           skidHeadRef.current = (skidHeadRef.current + 1) % MAX_SKIDS;
           _dummy.position.set(
             x + backX + rightX * off,
-            0.036,
+            0.038,
             z + backZ + rightZ * off,
           );
           _dummy.rotation.set(-Math.PI / 2, 0, yaw);
@@ -171,7 +171,7 @@ export function DrivingEffects() {
       }
     }
 
-    // 2. Smoke, Grass Dust & Boost Exhaust Puffs
+    // 2. Smoke, Offroad Dust & Boost Exhaust Puffs
     puffAccumRef.current += dt;
     if (puffAccumRef.current >= 0.045) {
       puffAccumRef.current = 0;
@@ -190,7 +190,7 @@ export function DrivingEffects() {
           0.34,
           0.52,
         );
-      } else if (!isAirborne && onGrass && speedKmh > 18) {
+      } else if (!isAirborne && onOffroad && speedKmh > 18) {
         spawnPuff(
           x + backX + (Math.random() - 0.5) * 0.5,
           0.18,
@@ -204,22 +204,21 @@ export function DrivingEffects() {
         );
       }
 
-      if (isBoosting && speedKmh > 12) {
+      if ((isBoosting || isBoostPadActive) && speedKmh > 12) {
         spawnPuff(
           x + backX * 1.15 + (Math.random() - 0.5) * 0.25,
           Math.max(0.28, y - 0.1),
           z + backZ * 1.15 + (Math.random() - 0.5) * 0.25,
-          Math.sin(yaw) * 3.2 + (Math.random() - 0.5),
+          Math.sin(yaw) * 3.4 + (Math.random() - 0.5),
           0.45,
-          Math.cos(yaw) * 3.2 + (Math.random() - 0.5),
-          Math.random() > 0.45 ? _boostOrange : _boostCyan,
-          0.24,
-          0.26,
+          Math.cos(yaw) * 3.4 + (Math.random() - 0.5),
+          isBoostPadActive || Math.random() > 0.45 ? _boostCyan : _boostOrange,
+          isBoostPadActive ? 0.3 : 0.24,
+          0.28,
         );
       }
     }
 
-    // Update puff pool
     if (puffMeshRef.current) {
       let dirty = false;
       for (let i = 0; i < MAX_PUFFS; i++) {
@@ -255,7 +254,6 @@ export function DrivingEffects() {
       }
     }
 
-    // 3. Radial H-Horn Shockwave Visual Ring
     if (shockwaveState.nonce !== lastShockNonceRef.current) {
       lastShockNonceRef.current = shockwaveState.nonce;
       shockAnimRef.current = 0.52;
@@ -277,29 +275,17 @@ export function DrivingEffects() {
 
   return (
     <group>
-      {/* Twin Tire Skidmarks */}
       <instancedMesh ref={skidMeshRef} args={[undefined, undefined, MAX_SKIDS]} frustumCulled={false}>
         <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial
-          color="#111827"
-          transparent
-          opacity={0.42}
-          depthWrite={false}
-        />
+        <meshBasicMaterial color="#111827" transparent opacity={0.4} depthWrite={false} />
       </instancedMesh>
 
-      {/* Voxel Smoke / Dust / Exhaust Puffs */}
       <instancedMesh ref={puffMeshRef} args={[undefined, undefined, MAX_PUFFS]} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial roughness={0.9} metalness={0.0} />
       </instancedMesh>
 
-      {/* Expanding Radial Horn Shockwave Ring */}
-      <mesh
-        ref={shockRingRef}
-        rotation={[-Math.PI / 2, 0, 0]}
-        visible={false}
-      >
+      <mesh ref={shockRingRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
         <ringGeometry args={[0.78, 1.0, 32]} />
         <meshBasicMaterial color="#FACC15" transparent opacity={0.7} depthWrite={false} />
       </mesh>

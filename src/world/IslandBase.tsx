@@ -1,185 +1,213 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL, type VoxelBox } from '../engine/voxelBuilder';
 import {
   BOWLING_CENTER,
+  DOMINO_CENTER,
   LANDMARKS,
   PIT_SWAP_COORDS,
   VOLLEYBALL_CENTER,
 } from '../data/journeyData';
+import {
+  BOOST_STRIPS,
+  BRIDGES,
+  ISLAND_HALF,
+  ISLAND_SILHOUETTE,
+  PULL_OFF_BAYS,
+  RIVER_WIDTH,
+  ROUNDABOUT_CENTER,
+  ROUNDABOUT_INNER_R,
+  ROUNDABOUT_OUTER_R,
+  SAMPLED_NETWORK,
+  STUNT_RAMPS,
+  distanceToRiver,
+  distanceToRoad,
+  isOnBridge,
+  isPointInsideSilhouette,
+} from './islandLayout';
+import { buildCurbsAndKerbs, buildRibbonGeometry } from './roadBuilder';
 import { useWorldStore } from '../store/useWorldStore';
 import { soundEngine } from '../engine/SoundEngine';
 
-interface RoadRect {
-  x1: number;
-  x2: number;
-  z1: number;
-  z2: number;
-}
-
-// Active asphalt driving corridors (strictly separated from pull-off parking bays)
-const ROAD_RECTS: RoadRect[] = [
-  // Central Spine: Pulivendula [0,56] -> North Loop [-50]
-  { x1: -4.2, x2: 4.2, z1: -50, z2: 61 },
-  // South Loop
-  { x1: -50.5, x2: 50.5, z1: 44, z2: 52 },
-  // West Loop (clean single corridor)
-  { x1: -50.5, x2: -41.5, z1: -50, z2: 52 },
-  // East Loop (clean single corridor)
-  { x1: 41.5, x2: 50.5, z1: -50, z2: 52 },
-  // North Loop
-  { x1: -50.5, x2: 50.5, z1: -50, z2: -43 },
-  // Center-West Spur (x=0 -> West Loop)
-  { x1: -46, x2: 0, z1: 8.5, z2: 15.5 },
-  // Center-East Spur (x=0 -> East Loop)
-  { x1: 0, x2: 46, z1: -9.5, z2: -2.5 },
-];
-
-// Dedicated paved pull-off bays & plazas (zero road dashes inside)
-const STONE_BAYS: RoadRect[] = [
-  // Central F1 Pit Apron (West Pit Swap [-9.5,6] + East F1 Strategy Bay [8.5,6])
-  { x1: -14.2, x2: -4.2, z1: 1.5, z2: 10.5 },
-  { x1: 4.2, x2: 12.8, z1: 1.5, z2: 10.5 },
-  // Hospital Med-Lab bay ([-20, 4.8])
-  { x1: -24.2, x2: -15.8, z1: 1.2, z2: 8.5 },
-  // GenAI bay ([-54.5, -6])
-  { x1: -58.5, x2: -50.5, z1: -10.5, z2: -1.5 },
-  // YouTube Studio bay ([-54.5, -32])
-  { x1: -58.5, x2: -50.5, z1: -36.5, z2: -27.5 },
-  // Dhaba bay ([-54.5, 22])
-  { x1: -58.5, x2: -50.5, z1: 17.5, z2: 26.5 },
-  // Ionic Pulse bay ([54.5, -6])
-  { x1: 50.5, x2: 58.5, z1: -10.5, z2: -1.5 },
-  // Boutique bay ([54.5, -32])
-  { x1: 50.5, x2: 58.5, z1: -36.5, z2: -27.5 },
-  // Coffee bay ([54.5, 22])
-  { x1: 50.5, x2: 58.5, z1: 17.5, z2: 26.5 },
-  // Tiffin Skills bay ([-24, 55.8])
-  { x1: -28.4, x2: -19.6, z1: 52.0, z2: 59.4 },
-  // NIIT Neemrana Campus Stone Plaza & Volleyball entry
-  { x1: -11.5, x2: 15.2, z1: -61.5, z2: -50 },
-];
-
 const STATIC_OBSTACLE_USER_DATA = { isStaticObstacle: true };
 
+// 12 Streetlights placed cleanly near key intersections & plazas (away from billboards!)
 const STREETLIGHT_POSITIONS: [number, number, number][] = [
-  [-5.2, 0, 52.8],
-  [5.2, 0, 52.8],
-  [-4.9, 0, 16.3],
-  [5.2, 0, -10.5],
-  [-40.5, 0, 42.8],
-  [40.5, 0, 42.8],
-  [-40.5, 0, -41.8],
-  [40.5, 0, -41.8],
-  [-40.5, 0, 16.8],
-  [40.5, 0, 16.8],
-  [-12.2, 0, -51.2],
-  [12.2, 0, -51.2],
+  [-5.4, 0, 56],
+  [5.4, 0, 56],
+  [-5.6, 0, 17],
+  [5.6, 0, -14],
+  [-45, 0, 49],
+  [44, 0, 46],
+  [-42, 0, -49],
+  [47, 0, -39],
+  [-45, 0, 19],
+  [45, 0, 18],
+  [-5.6, 0, -49],
+  [5.6, 0, -49],
 ];
 
-const MILE_MARKERS: [number, number][] = [
-  [5.4, 34],
-  [-5.4, -26],
-  [-40.2, 30],
-  [40.2, 8],
+const MILE_MARKERS: { pos: [number, number]; label: string; km: string }[] = [
+  { pos: [5.4, 52], label: 'PULIVENDULA', km: '0 KM' },
+  { pos: [-57.5, 10], label: 'HYDERABAD', km: '380 KM' },
+  { pos: [57.5, -18], label: 'NAGPUR', km: '880 KM' },
+  { pos: [6.0, -44], label: 'NEEMRANA', km: '1850 KM' },
 ];
 
-export function isOnClearDriveZone(x: number, z: number): boolean {
-  for (const r of ROAD_RECTS) {
-    if (x >= r.x1 - 3.2 && x <= r.x2 + 3.2 && z >= r.z1 - 3.2 && z <= r.z2 + 3.2) {
+function isOnExclusionZone(x: number, z: number): boolean {
+  if (!isPointInsideSilhouette(x, z, 5.5)) return true;
+  if (distanceToRoad(x, z) < 3.6) return true;
+  if (distanceToRiver(x, z) < RIVER_WIDTH * 0.5 + 3.8) return true;
+
+  // Pull-off bays
+  for (const b of PULL_OFF_BAYS) {
+    if (
+      Math.abs(x - b.x) < b.w * 0.5 + 3.2 &&
+      Math.abs(z - b.z) < b.d * 0.5 + 3.2
+    ) {
       return true;
     }
   }
-  for (const b of STONE_BAYS) {
-    if (x >= b.x1 - 2.4 && x <= b.x2 + 2.4 && z >= b.z1 - 2.4 && z <= b.z2 + 2.4) {
-      return true;
-    }
-  }
-  // Pulivendula Courtyard
-  if (Math.abs(x) < 16 && z > 52 && z < 75) return true;
-  // NIIT Arch & Volleyball Court
-  if (x > -18 && x < 38 && z < -43 && z > -75) return true;
-  // Speed Trap & VIJAY straight
-  if (Math.abs(x) < 15 && z > 12 && z < 46) return true;
-  // Bowling Alley ([24, 24])
-  if (
-    Math.abs(x - BOWLING_CENTER[0]) < 11 &&
-    Math.abs(z - BOWLING_CENTER[1]) < 7.5
-  ) {
+
+  // Roundabout inner island & Speed Trap / VIJAY / Spawn
+  if (Math.hypot(x - ROUNDABOUT_CENTER[0], z - ROUNDABOUT_CENTER[1]) < 15.5) return true;
+  if (Math.abs(x) < 16 && z > 52 && z < 78) return true;
+  if (Math.abs(x) < 14 && z > 15 && z < 50) return true;
+
+  // NIIT Campus Plaza + Volleyball + Aravalli Skyline
+  if (x > -20 && x < 34 && z < -46 && z > -86) return true;
+  if (Math.abs(x - VOLLEYBALL_CENTER[0]) < 13 && Math.abs(z - VOLLEYBALL_CENTER[1]) < 10) {
     return true;
   }
-  // Breakable hurdle zones
-  if (Math.hypot(x - 22, z - 12) < 5) return true;
-  if (Math.hypot(x + 22, z - 26) < 5) return true;
-  if (Math.hypot(x - 22, z + 26) < 5) return true;
+  if (z < -72) return true; // Keep Aravalli Hills terrace strip clear
 
-  // Landmark buildings, pads & billboards
+  // South-East Bowling & Dominoes Playground
+  if (Math.abs(x - BOWLING_CENTER[0]) < 12 && Math.abs(z - BOWLING_CENTER[1]) < 8.5) {
+    return true;
+  }
+  if (Math.abs(x - DOMINO_CENTER[0]) < 12 && Math.abs(z - DOMINO_CENTER[1]) < 8.0) {
+    return true;
+  }
+
+  // Ramps & Boost Strips
+  for (const r of STUNT_RAMPS) {
+    if (Math.hypot(x - r.x, z - r.z) < 6.5) return true;
+  }
+  for (const bs of BOOST_STRIPS) {
+    if (Math.hypot(x - bs.x, z - bs.z) < 5.0) return true;
+  }
+
+  // STRICT 7.5-unit tree/rock exclusion radius around EVERY 3D billboard, pad & building!
   for (const lm of LANDMARKS) {
     const bx = lm.coords[0] + lm.buildingOffset[0];
     const bz = lm.coords[1] + lm.buildingOffset[1];
     const bbx = lm.coords[0] + lm.billboardOffset[0];
     const bbz = lm.coords[1] + lm.billboardOffset[1];
-    if (Math.hypot(x - bx, z - bz) < 9.5) return true;
-    if (Math.hypot(x - bbx, z - bbz) < 4.5) return true;
-    if (Math.hypot(x - lm.coords[0], z - lm.coords[1]) < 6.5) return true;
+    if (Math.hypot(x - bx, z - bz) < 10.5) return true;
+    if (Math.hypot(x - bbx, z - bbz) < 7.6) return true;
+    if (Math.hypot(x - lm.coords[0], z - lm.coords[1]) < 7.6) return true;
   }
-  // Streetlights & mileposts
+
   for (const sl of STREETLIGHT_POSITIONS) {
-    if (Math.hypot(x - sl[0], z - sl[2]) < 3.0) return true;
+    if (Math.hypot(x - sl[0], z - sl[2]) < 3.4) return true;
   }
   for (const mm of MILE_MARKERS) {
-    if (Math.hypot(x - mm[0], z - mm[1]) < 3.0) return true;
-  }
-  if (
-    Math.abs(x - VOLLEYBALL_CENTER[0]) < 13 &&
-    Math.abs(z - VOLLEYBALL_CENTER[1]) < 9.5
-  ) {
-    return true;
+    if (Math.hypot(x - mm.pos[0], z - mm.pos[1]) < 3.5) return true;
   }
   return false;
 }
 
-function createGrassTexture(): THREE.CanvasTexture {
+/**
+ * Generates a high-resolution 1024x1024 warm multi-biome terrain texture across the entire
+ * 180x180 island: South Pulivendula terracotta -> Center warm sage-olive -> North Aravalli sandstone
+ * + sunken pebble riverbanks along the exact river spline (ZERO neon lime checkerboard!).
+ */
+function createBiomeTerrainTexture(): THREE.CanvasTexture {
+  const size = 1024;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#76C043';
-    ctx.fillRect(0, 0, 512, 512);
+    const toPx = (worldVal: number) => ((worldVal + ISLAND_HALF) / (ISLAND_HALF * 2)) * size;
 
-    // Subtle sunlit checkerboard lawn variation
-    for (let gx = 0; gx < 8; gx++) {
-      for (let gz = 0; gz < 8; gz++) {
-        if ((gx + gz) % 2 === 0) {
-          ctx.fillStyle = 'rgba(105, 178, 57, 0.35)';
-          ctx.fillRect(gx * 64, gz * 64, 64, 64);
-        }
-      }
-    }
+    // 1. Multi-biome smooth gradient base (North Aravalli -> Center Warm Sage -> South Terracotta)
+    const grad = ctx.createLinearGradient(0, 0, 0, size);
+    grad.addColorStop(0.0, '#C98252'); // North Aravalli sandstone
+    grad.addColorStop(0.22, '#B69D5E'); // Campus transition
+    grad.addColorStop(0.36, '#88B959'); // Center warm sage-olive meadow
+    grad.addColorStop(0.68, '#88B959');
+    grad.addColorStop(0.80, '#C8A164'); // South transition
+    grad.addColorStop(1.0, '#E29D6B'); // South Pulivendula warm terracotta
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
 
-    // Fine organic grain speckles
-    let seed = 109283;
+    // 2. Soft organic radial color variation blobs (gentle studio clay warmth, zero grid)
+    let seed = 771122;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) % 4294967296;
       return seed / 4294967296;
     };
-    for (let i = 0; i < 2400; i++) {
-      const x = rand() * 512;
-      const y = rand() * 512;
-      const light = rand() > 0.5;
-      ctx.fillStyle = light
-        ? 'rgba(148, 214, 92, 0.24)'
-        : 'rgba(84, 152, 46, 0.20)';
-      ctx.fillRect(x, y, 3, 3);
+    for (let i = 0; i < 240; i++) {
+      const px = rand() * size;
+      const py = rand() * size;
+      const rad = 28 + rand() * 55;
+      const wz = (py / size) * 180 - 90;
+      const tint =
+        wz > 34
+          ? 'rgba(214, 140, 89, 0.14)'
+          : wz < -36
+            ? 'rgba(180, 109, 66, 0.14)'
+            : rand() > 0.5
+              ? 'rgba(148, 196, 94, 0.13)'
+              : 'rgba(116, 168, 72, 0.13)';
+      const rg = ctx.createRadialGradient(px, py, 2, px, py, rad);
+      rg.addColorStop(0, tint);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.fill();
     }
+
+    // 3. Subtle organic micro-grain
+    for (let i = 0; i < 6500; i++) {
+      const px = rand() * size;
+      const py = rand() * size;
+      ctx.fillStyle =
+        rand() > 0.5 ? 'rgba(255, 248, 232, 0.08)' : 'rgba(60, 50, 35, 0.06)';
+      ctx.fillRect(px, py, 2.5, 2.5);
+    }
+
+    // 4. NIIT Campus green quad around [0, -68] & Volleyball lawn
+    ctx.fillStyle = 'rgba(120, 180, 82, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(toPx(-22), toPx(-78), toPx(32) - toPx(-22), toPx(-50) - toPx(-78), 24);
+    ctx.fill();
+
+    // 5. Sandy/Rocky Riverbanks & Sunken Channel Bed along exact RIVER_POINTS
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const riverPx = SAMPLED_NETWORK.riverPts.map(([rx, rz]) => [toPx(rx), toPx(rz)]);
+
+    // Outer pebble sandbank rim
+    ctx.strokeStyle = '#C9B288';
+    ctx.lineWidth = ((RIVER_WIDTH + 5.2) / 180) * size;
+    ctx.beginPath();
+    riverPx.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.stroke();
+
+    // Deep riverbank shadow channel
+    ctx.strokeStyle = '#2C6F84';
+    ctx.lineWidth = ((RIVER_WIDTH + 0.8) / 180) * size;
+    ctx.beginPath();
+    riverPx.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(14, 14);
   tex.anisotropy = 4;
   return tex;
 }
@@ -190,27 +218,23 @@ function createAsphaltTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#383D47';
+    ctx.fillStyle = '#3E4552';
     ctx.fillRect(0, 0, 256, 256);
-
     let seed = 98765;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) % 4294967296;
       return seed / 4294967296;
     };
     for (let i = 0; i < 1600; i++) {
-      const x = rand() * 256;
-      const y = rand() * 256;
       ctx.fillStyle =
-        rand() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(15,23,42,0.12)';
-      ctx.fillRect(x, y, 2, 2);
+        rand() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(15,23,42,0.10)';
+      ctx.fillRect(rand() * 256, rand() * 256, 2, 2);
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(22, 22);
   tex.anisotropy = 4;
   return tex;
 }
@@ -221,9 +245,9 @@ function createStonePaverTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#525C6E';
+    ctx.fillStyle = '#586375';
     ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.14)';
+    ctx.strokeStyle = 'rgba(241, 245, 249, 0.16)';
     ctx.lineWidth = 3;
     for (let y = 0; y < 256; y += 32) {
       ctx.beginPath();
@@ -247,36 +271,94 @@ function createStonePaverTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createGroundSignTexture(
+function createFloorTypographyTexture(
   line1: string,
   line2: string,
-  arrow: string,
   accent: string,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
+  canvas.width = 768;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#2B303A';
-    ctx.fillRect(0, 0, 512, 256);
+    ctx.clearRect(0, 0, 768, 256);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.beginPath();
+    ctx.roundRect(16, 24, 736, 208, 26);
+    ctx.fill();
+
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 10;
-    ctx.strokeRect(12, 12, 488, 232);
-    ctx.fillStyle = accent;
-    ctx.font = 'bold 42px "Space Grotesk", system-ui, sans-serif';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(16, 24, 736, 208, 26);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFDF7';
+    ctx.font = 'bold 64px "Space Grotesk", system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(arrow, 256, 76);
-    ctx.fillStyle = '#F8FAFC';
-    ctx.font = 'bold 44px "Space Grotesk", system-ui, sans-serif';
-    ctx.fillText(line1, 256, 145);
-    ctx.fillStyle = '#CBD5E1';
-    ctx.font = '600 26px "JetBrains Mono", monospace';
-    ctx.fillText(line2, 256, 202);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(line1, 384, 102);
+
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 34px "JetBrains Mono", monospace';
+    ctx.fillText(line2, 384, 174);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  return tex;
+}
+
+function createHighwayGantryTexture(text: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#065F46';
+    ctx.fillRect(0, 0, 512, 112);
+    ctx.strokeStyle = '#ECFDF5';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(5, 5, 502, 102);
+    ctx.fillStyle = '#FFFFFF';
+    let fontSize = 32;
+    ctx.font = `bold ${fontSize}px "Space Grotesk", sans-serif`;
+    while (ctx.measureText(text).width > 472 && fontSize > 18) {
+      fontSize -= 2;
+      ctx.font = `bold ${fontSize}px "Space Grotesk", sans-serif`;
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 256, 58);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createMileMarkerTexture(place: string, km: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(0, 0, 256, 192);
+    ctx.fillStyle = '#D97706';
+    ctx.fillRect(0, 0, 256, 52);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 26px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('NH-44', 128, 35);
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'bold 26px "Space Grotesk", sans-serif';
+    ctx.fillText(place, 128, 106);
+    ctx.fillStyle = '#DC2626';
+    ctx.font = 'bold 30px "JetBrains Mono", monospace';
+    ctx.fillText(km, 128, 156);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -286,16 +368,40 @@ function createPadLabelTexture(label: string, accent: string): THREE.CanvasTextu
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#111622';
+    ctx.fillStyle = '#111827';
     ctx.fillRect(0, 0, 512, 128);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 8;
     ctx.strokeRect(6, 6, 500, 116);
     ctx.fillStyle = '#F8FAFC';
-    ctx.font = 'bold 44px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = 'bold 42px "Space Grotesk", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label.toUpperCase(), 256, 66);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBoostChevronTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = '#22D3EE';
+    ctx.lineWidth = 14;
+    for (const yOff of [68, 136, 204]) {
+      ctx.strokeStyle = yOff === 136 ? '#FACC15' : '#22D3EE';
+      ctx.beginPath();
+      ctx.moveTo(46, yOff + 22);
+      ctx.lineTo(128, yOff - 28);
+      ctx.lineTo(210, yOff + 22);
+      ctx.stroke();
+    }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -309,9 +415,9 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
-    grad.addColorStop(0, 'rgba(10, 16, 28, 0.55)');
-    grad.addColorStop(0.65, 'rgba(10, 16, 28, 0.25)');
-    grad.addColorStop(1, 'rgba(10, 16, 28, 0)');
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.42)');
+    grad.addColorStop(0.65, 'rgba(15, 23, 42, 0.18)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
   }
@@ -338,139 +444,161 @@ export function IslandBase() {
   const flowersRef = useRef<THREE.InstancedMesh>(null);
   const lampPolesRef = useRef<THREE.InstancedMesh>(null);
   const lampBulbsRef = useRef<THREE.InstancedMesh>(null);
+  const flagsRef = useRef<THREE.Group>(null);
+  const riverBoatRef = useRef<THREE.Group>(null);
+  const foamGroupRef = useRef<THREE.Group>(null);
 
-  const { grassTex, asphaltTex, paverTex, shadowTex } = useMemo(
+  const { biomeTex, asphaltTex, paverTex, boostTex, shadowTex } = useMemo(
     () => ({
-      grassTex: createGrassTexture(),
+      biomeTex: createBiomeTerrainTexture(),
       asphaltTex: createAsphaltTexture(),
       paverTex: createStonePaverTexture(),
+      boostTex: createBoostChevronTexture(),
       shadowTex: createContactShadowTexture(),
     }),
     [],
   );
 
-  // Island cliff slab, kerbs, curbs, crosswalks & mile markers
-  const { cliffGeo, kerbGeo, curbGeo, markerGeo } = useMemo(() => {
-    const cliffBoxes: VoxelBox[] = [
-      // Base grass thickness edge (-0.5)
-      { x: 0, y: -0.5, z: 0, w: 160, h: 1.0, d: 160, color: '#69B239' },
-      // Terracotta cliff layer
-      { x: 0, y: -3.2, z: 0, w: 156, h: 4.4, d: 156, color: '#C87D55' },
-      // Sandstone deep layer
-      { x: 0, y: -7.2, z: 0, w: 148, h: 3.6, d: 148, color: '#A55E3A' },
-      // Stylized sea foam collar
-      { x: 0, y: -8.9, z: 81.5, w: 164, h: 0.4, d: 3, color: '#8ED5E8' },
-      { x: 0, y: -8.9, z: -81.5, w: 164, h: 0.4, d: 3, color: '#8ED5E8' },
-      { x: 81.5, y: -8.9, z: 0, w: 3, h: 0.4, d: 160, color: '#8ED5E8' },
-      { x: -81.5, y: -8.9, z: 0, w: 3, h: 0.4, d: 160, color: '#8ED5E8' },
+  // Sculpted island top + layered cliffs + curved roads + river + bridges + Aravalli Hills
+  const {
+    islandTopGeo,
+    cliffWallGeo,
+    roadGeos,
+    riverGeo,
+    curbGeo,
+    kerbGeo,
+    dashes,
+    bridgeGeo,
+    aravalliGeo,
+    roundaboutCenterGeo,
+    boatGeo,
+    gantryGeo,
+  } = useMemo(() => {
+    // Sculpted 2D Shape -> Extrude & planar UV mapping for world XZ
+    const shape = new THREE.Shape();
+    ISLAND_SILHOUETTE.forEach(([x, z], idx) => {
+      if (idx === 0) shape.moveTo(x, -z);
+      else shape.lineTo(x, -z);
+    });
+    shape.closePath();
+
+    const topGeo = new THREE.ShapeGeometry(shape, 1);
+    topGeo.rotateX(-Math.PI / 2);
+    // Remap planar UVs to [0, 1] across [-90, 90]
+    const posAttr = topGeo.getAttribute('position');
+    const uvArr = new Float32Array(posAttr.count * 2);
+    for (let i = 0; i < posAttr.count; i++) {
+      const px = posAttr.getX(i);
+      const pz = posAttr.getZ(i);
+      uvArr[i * 2] = (px + ISLAND_HALF) / (ISLAND_HALF * 2);
+      uvArr[i * 2 + 1] = 1 - (pz + ISLAND_HALF) / (ISLAND_HALF * 2);
+    }
+    topGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+
+    // Layered terracotta/sandstone cliff walls & coastal outcrops
+    const cliffBoxes: VoxelBox[] = [];
+    for (let i = 0; i < ISLAND_SILHOUETTE.length; i++) {
+      const [x1, z1] = ISLAND_SILHOUETTE[i];
+      const [x2, z2] = ISLAND_SILHOUETTE[(i + 1) % ISLAND_SILHOUETTE.length];
+      const steps = 6;
+      for (let s = 0; s < steps; s++) {
+        const t = (s + 0.5) / steps;
+        const cx = x1 + (x2 - x1) * t;
+        const cz = z1 + (z2 - z1) * t;
+        const h1 = 4.6 + ((i + s) % 3) * 0.9;
+        cliffBoxes.push(
+          { x: cx, y: -2.4, z: cz, w: 14, h: h1, d: 14, color: cz > 25 ? '#D68C59' : '#C87D55' },
+          { x: cx * 0.96, y: -6.8, z: cz * 0.96, w: 14, h: 4.4, d: 14, color: '#A55E3A' },
+          { x: cx * 1.03, y: -9.0, z: cz * 1.03, w: 14, h: 0.45, d: 14, color: '#9CE3F2' },
+        );
+      }
+    }
+    // Deep center island core block so no hollow undersides appear
+    cliffBoxes.push(
+      { x: 0, y: -3.2, z: 0, w: 146, h: 6.0, d: 146, color: '#C87D55' },
+      { x: 0, y: -7.2, z: 0, w: 138, h: 3.6, d: 138, color: '#A55E3A' },
+    );
+
+    const rGeos = SAMPLED_NETWORK.curves.map((c) =>
+      buildRibbonGeometry(c.pts, c.width, 0.022, 0.08),
+    );
+    const rvGeo = buildRibbonGeometry(SAMPLED_NETWORK.riverPts, RIVER_WIDTH, 0.012, 0.06);
+    const { curbGeo: cGeo, kerbGeo: kGeo, dashes: dList } = buildCurbsAndKerbs();
+
+    // Arched Voxel Bridge geometry (local space, length 13 along Z, width 8.4 along X)
+    const bBoxes: VoxelBox[] = [
+      // Entry ramp deck
+      { x: 0, y: 0.35, z: 4.5, w: 8.2, h: 0.35, d: 4.4, color: '#525C6E' },
+      // Center arch deck
+      { x: 0, y: 0.92, z: 0, w: 8.2, h: 0.45, d: 5.2, color: '#5E687B' },
+      // Exit ramp deck
+      { x: 0, y: 0.35, z: -4.5, w: 8.2, h: 0.35, d: 4.4, color: '#525C6E' },
+      // Sandstone bridge arch piers & underside
+      { x: -3.8, y: 0.1, z: 3.8, w: 0.9, h: 1.8, d: 1.2, color: '#C98252' },
+      { x: 3.8, y: 0.1, z: 3.8, w: 0.9, h: 1.8, d: 1.2, color: '#C98252' },
+      { x: -3.8, y: 0.1, z: -3.8, w: 0.9, h: 1.8, d: 1.2, color: '#C98252' },
+      { x: 3.8, y: 0.1, z: -3.8, w: 0.9, h: 1.8, d: 1.2, color: '#C98252' },
+      // Guardrail parapets (left & right)
+      { x: -4.15, y: 1.25, z: 0, w: 0.45, h: 0.72, d: 12.6, color: '#D8DCE3' },
+      { x: 4.15, y: 1.25, z: 0, w: 0.45, h: 0.72, d: 12.6, color: '#D8DCE3' },
+      { x: -4.15, y: 1.68, z: 0, w: 0.55, h: 0.18, d: 12.8, color: '#E10600' },
+      { x: 4.15, y: 1.68, z: 0, w: 0.55, h: 0.18, d: 12.8, color: '#E10600' },
     ];
 
-    for (let i = -72; i <= 72; i += 16) {
-      const h1 = 2.8 + ((Math.abs(i) * 7) % 3);
-      cliffBoxes.push(
-        { x: i, y: -2.2 - h1 * 0.3, z: 79.5, w: 9, h: h1, d: 3, color: '#C87D55' },
-        { x: i, y: -2.2 - h1 * 0.3, z: -79.5, w: 9, h: h1, d: 3, color: '#C87D55' },
-        { x: 79.5, y: -2.2 - h1 * 0.3, z: i, w: 3, h: h1, d: 9, color: '#B86E48' },
-        { x: -79.5, y: -2.2 - h1 * 0.3, z: i, w: 3, h: h1, d: 9, color: '#B86E48' },
-      );
-    }
-
-    // F1 Red/White Corner Kerbs (#E10600 / #FFFFFF)
-    const kerbBoxes: VoxelBox[] = [];
-    const addKerbStrip = (
-      startX: number,
-      startZ: number,
-      dx: number,
-      dz: number,
-      count: number,
-      w: number,
-      d: number,
-    ) => {
-      for (let k = 0; k < count; k++) {
-        kerbBoxes.push({
-          x: startX + dx * k,
-          y: 0.032,
-          z: startZ + dz * k,
-          w,
-          h: 0.045,
-          d,
-          color: k % 2 === 0 ? '#E10600' : '#FFFFFF',
-        });
-      }
-    };
-
-    addKerbStrip(-50.9, 43.5, 0, 1.5, 6, 0.9, 1.5);
-    addKerbStrip(50.9, 43.5, 0, 1.5, 6, 0.9, 1.5);
-    addKerbStrip(-46.5, -50.6, 1.5, 0, 7, 1.5, 0.9);
-    addKerbStrip(36.5, -50.6, 1.5, 0, 7, 1.5, 0.9);
-    // Central F1 Chicane kerbs (left & right before pit bays)
-    addKerbStrip(-4.6, -5.0, 0, 1.5, 5, 0.75, 1.5);
-    addKerbStrip(4.6, -5.0, 0, 1.5, 5, 0.75, 1.5);
-
-    // Concrete road curbs + crosswalk stripes
-    const curbBoxes: VoxelBox[] = [
-      // Outer South Loop curb segments (avoiding Tiffin bay [-28.4..-19.6])
-      { x: -39.5, y: 0.04, z: 52.35, w: 21, h: 0.08, d: 0.6, color: '#CBD5E1' },
-      { x: -12.0, y: 0.04, z: 52.35, w: 14.5, h: 0.08, d: 0.6, color: '#CBD5E1' },
-      { x: 27.5, y: 0.04, z: 52.35, w: 46, h: 0.08, d: 0.6, color: '#CBD5E1' },
-      // Central Spine curbs along speed straight (z=16..42)
-      { x: -4.5, y: 0.04, z: 29, w: 0.55, h: 0.08, d: 26, color: '#CBD5E1' },
-      { x: 4.5, y: 0.04, z: 29, w: 0.55, h: 0.08, d: 26, color: '#CBD5E1' },
-      // Central Spine North curbs (z=-42..-12)
-      { x: -4.5, y: 0.04, z: -27, w: 0.55, h: 0.08, d: 28, color: '#CBD5E1' },
-      { x: 4.5, y: 0.04, z: -27, w: 0.55, h: 0.08, d: 28, color: '#CBD5E1' },
+    // North Biome Aravalli Terraced Sandstone Hills skyline
+    const arBoxes: VoxelBox[] = [
+      // North-West Aravalli ridge
+      { x: -58, y: 2.2, z: -77, w: 28, h: 4.4, d: 9, color: '#C98252' },
+      { x: -58, y: 5.2, z: -79, w: 18, h: 3.2, d: 6, color: '#B46D42' },
+      { x: -58, y: 7.4, z: -80, w: 9, h: 2.2, d: 4.5, color: '#D69868' },
+      { x: -32, y: 1.8, z: -79, w: 22, h: 3.6, d: 8, color: '#C98252' },
+      { x: -32, y: 4.2, z: -80, w: 12, h: 2.6, d: 5, color: '#B46D42' },
+      // North-East Aravalli ridge + lookout peak
+      { x: 58, y: 2.2, z: -77, w: 26, h: 4.4, d: 9, color: '#C98252' },
+      { x: 60, y: 5.2, z: -79, w: 16, h: 3.2, d: 6, color: '#B46D42' },
+      { x: 62, y: 7.5, z: -80, w: 8, h: 2.4, d: 4.5, color: '#D69868' },
     ];
 
-    // Crosswalk zebra stripes at key intersections
-    const addCrosswalkX = (cx: number, cz: number) => {
-      for (let i = -3; i <= 3; i += 1.2) {
-        curbBoxes.push({
-          x: cx + i,
-          y: 0.029,
-          z: cz,
-          w: 0.65,
-          h: 0.015,
-          d: 2.2,
-          color: '#E2E8F0',
-        });
-      }
-    };
-    const addCrosswalkZ = (cx: number, cz: number) => {
-      for (let i = -2.4; i <= 2.4; i += 1.2) {
-        curbBoxes.push({
-          x: cx,
-          y: 0.029,
-          z: cz + i,
-          w: 2.2,
-          h: 0.015,
-          d: 0.65,
-          color: '#E2E8F0',
-        });
-      }
-    };
-    addCrosswalkX(0, 42.5);
-    addCrosswalkX(0, -41.2);
-    addCrosswalkZ(-40.2, 12);
-    addCrosswalkZ(40.2, -6);
+    // Roundabout central garden island + checkered monument
+    const rbBoxes: VoxelBox[] = [
+      { x: 0, y: 0.15, z: 0, w: 7.4, h: 0.3, d: 7.4, color: '#7EAC50' },
+      { x: 0, y: 0.45, z: 0, w: 4.2, h: 0.45, d: 4.2, color: '#D8DCE3' },
+      { x: 0, y: 0.9, z: 0, w: 2.2, h: 0.6, d: 2.2, color: '#DC0000' },
+    ];
 
-    // NH-44 Mile Markers
-    const markerBoxes: VoxelBox[] = [];
-    for (const [mx, mz] of MILE_MARKERS) {
-      markerBoxes.push(
-        { x: mx, y: 0.55, z: mz, w: 0.65, h: 1.1, d: 0.45, color: '#F5F5F0' },
-        { x: mx, y: 1.18, z: mz, w: 0.74, h: 0.36, d: 0.5, color: '#F59E0B' },
-      );
-    }
+    // Tiny bobbing voxel river boat
+    const btBoxes: VoxelBox[] = [
+      { x: 0, y: 0.25, z: 0, w: 1.5, h: 0.45, d: 3.0, color: '#A55E3A' },
+      { x: 0, y: 0.55, z: 0, w: 1.15, h: 0.22, d: 2.2, color: '#F8FAFC' },
+      { x: 0, y: 1.25, z: 0.1, w: 0.14, h: 1.4, d: 0.14, color: '#78350F' },
+      { x: 0.38, y: 1.45, z: 0.1, w: 0.72, h: 0.65, d: 0.1, color: '#EF4444' },
+    ];
+
+    // Overhead Green Highway Gantry Frame
+    const gnBoxes: VoxelBox[] = [
+      { x: -5.0, y: 2.4, z: 0, w: 0.45, h: 4.8, d: 0.45, color: '#334155' },
+      { x: 5.0, y: 2.4, z: 0, w: 0.45, h: 4.8, d: 0.45, color: '#334155' },
+      { x: 0, y: 4.65, z: 0, w: 10.6, h: 0.45, d: 0.45, color: '#334155' },
+      { x: 0, y: 4.65, z: 0, w: 7.4, h: 1.55, d: 0.55, color: '#064E3B' },
+    ];
 
     return {
-      cliffGeo: buildVoxelGeometry(cliffBoxes),
-      kerbGeo: buildVoxelGeometry(kerbBoxes),
-      curbGeo: buildVoxelGeometry(curbBoxes),
-      markerGeo: buildVoxelGeometry(markerBoxes),
+      islandTopGeo: topGeo,
+      cliffWallGeo: buildVoxelGeometry(cliffBoxes),
+      roadGeos: rGeos,
+      riverGeo: rvGeo,
+      curbGeo: cGeo,
+      kerbGeo: kGeo,
+      dashes: dList,
+      bridgeGeo: buildVoxelGeometry(bBoxes),
+      aravalliGeo: buildVoxelGeometry(arBoxes),
+      roundaboutCenterGeo: buildVoxelGeometry(rbBoxes),
+      boatGeo: buildVoxelGeometry(btBoxes),
+      gantryGeo: buildVoxelGeometry(gnBoxes),
     };
   }, []);
 
-  // Instanced foliage, rocks, grass tufts, flowers, road dashes & streetlights
+  // Instanced foliage (with biome colors!), boulders, grass tufts, flowers, dashes & streetlights
   const {
     trunkGeo,
     crownGeo,
@@ -482,30 +610,29 @@ export function IslandBase() {
     lampBulbGeo,
     treeData,
     rockData,
-    dashData,
     tuftData,
     flowerData,
   } = useMemo(() => {
     const tGeo = buildVoxelGeometry([
-      { x: 0, y: 0.9, z: 0, w: 0.62, h: 1.8, d: 0.62, color: '#7C4D30' },
+      { x: 0, y: 0.95, z: 0, w: 0.62, h: 1.9, d: 0.62, color: '#7C4D30' },
     ]);
     const cGeo = buildVoxelGeometry([
-      { x: 0, y: 2.45, z: 0, w: 2.3, h: 1.5, d: 2.3, color: '#FFFFFF' },
-      { x: 0, y: 3.5, z: 0, w: 1.5, h: 1.0, d: 1.5, color: '#FFFFFF' },
+      { x: 0, y: 2.55, z: 0, w: 2.3, h: 1.5, d: 2.3, color: '#FFFFFF' },
+      { x: 0, y: 3.6, z: 0, w: 1.5, h: 1.0, d: 1.5, color: '#FFFFFF' },
     ]);
     const rGeo = buildVoxelGeometry([
-      { x: 0, y: 0.42, z: 0, w: 1.4, h: 0.85, d: 1.2, color: '#8E949E' },
-      { x: 0.25, y: 0.76, z: -0.1, w: 0.75, h: 0.48, d: 0.75, color: '#A3A9B2' },
+      { x: 0, y: 0.42, z: 0, w: 1.4, h: 0.85, d: 1.2, color: '#94A3B8' },
+      { x: 0.25, y: 0.76, z: -0.1, w: 0.75, h: 0.48, d: 0.75, color: '#CBD5E1' },
     ]);
     const dGeo = buildVoxelGeometry([
-      { x: 0, y: 0.028, z: 0, w: 0.32, h: 0.014, d: 1.8, color: '#F5F5F0' },
+      { x: 0, y: 0.032, z: 0, w: 0.34, h: 0.014, d: 1.85, color: '#F5F5F0' },
     ]);
     const tfGeo = buildVoxelGeometry([
-      { x: -0.1, y: 0.14, z: 0, w: 0.12, h: 0.28, d: 0.12, color: '#52A836' },
-      { x: 0.1, y: 0.18, z: 0.06, w: 0.12, h: 0.36, d: 0.12, color: '#6AC549' },
+      { x: -0.1, y: 0.14, z: 0, w: 0.12, h: 0.28, d: 0.12, color: '#6E9F45' },
+      { x: 0.1, y: 0.18, z: 0.06, w: 0.12, h: 0.36, d: 0.12, color: '#84B655' },
     ]);
     const flGeo = buildVoxelGeometry([
-      { x: 0, y: 0.12, z: 0, w: 0.1, h: 0.24, d: 0.1, color: '#4CA030' },
+      { x: 0, y: 0.12, z: 0, w: 0.1, h: 0.24, d: 0.1, color: '#6E9F45' },
       { x: 0, y: 0.28, z: 0, w: 0.24, h: 0.12, d: 0.24, color: '#FFFFFF' },
     ]);
     const lpGeo = buildVoxelGeometry([
@@ -516,7 +643,6 @@ export function IslandBase() {
     const lbGeo = new THREE.BoxGeometry(0.55, 0.16, 0.36);
 
     const trees: { x: number; z: number; scale: number; rot: number; color: string }[] = [];
-    const treeColors = ['#5BB53B', '#4CA030', '#6AC549', '#52A836'];
     let seed = 420802;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -524,46 +650,55 @@ export function IslandBase() {
     };
 
     let attempts = 0;
-    while (trees.length < 52 && attempts < 1400) {
+    while (trees.length < 56 && attempts < 2000) {
       attempts++;
-      const x = (rand() - 0.5) * 144;
-      const z = (rand() - 0.5) * 144;
-      if (isOnClearDriveZone(x, z)) continue;
-      if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 5.8)) continue;
+      const x = (rand() - 0.5) * 162;
+      const z = (rand() - 0.5) * 162;
+      if (isOnExclusionZone(x, z)) continue;
+      if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 6.2)) continue;
+      const biomeColor =
+        z > 32
+          ? rand() > 0.5
+            ? '#72A843'
+            : '#88B452' // South warm palm/neem green
+          : z < -32
+            ? '#6D9E49' // North Aravalli olive pine
+            : rand() > 0.5
+              ? '#6AA544'
+              : '#7BB652'; // Center warm meadow
       trees.push({
         x,
         z,
-        scale: 0.9 + rand() * 0.5,
+        scale: 0.88 + rand() * 0.48,
         rot: rand() * Math.PI * 2,
-        color: treeColors[trees.length % treeColors.length],
+        color: biomeColor,
       });
     }
 
     const rocks: { x: number; z: number; scale: number; rot: number }[] = [];
     attempts = 0;
-    while (rocks.length < 22 && attempts < 900) {
+    while (rocks.length < 24 && attempts < 1000) {
       attempts++;
-      const x = (rand() - 0.5) * 144;
-      const z = (rand() - 0.5) * 144;
-      if (isOnClearDriveZone(x, z)) continue;
-      if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 3.8)) continue;
-      if (rocks.some((r) => Math.hypot(r.x - x, r.z - z) < 4.5)) continue;
+      const x = (rand() - 0.5) * 162;
+      const z = (rand() - 0.5) * 162;
+      if (isOnExclusionZone(x, z)) continue;
+      if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 4.0)) continue;
+      if (rocks.some((r) => Math.hypot(r.x - x, r.z - z) < 4.8)) continue;
       rocks.push({
         x,
         z,
-        scale: 0.8 + rand() * 0.65,
+        scale: 0.78 + rand() * 0.62,
         rot: rand() * Math.PI * 2,
       });
     }
 
-    // Scattered tiny lawn grass tufts & wildflowers (visual-only tiny detail)
     const tufts: { x: number; z: number; scale: number; rot: number }[] = [];
     attempts = 0;
-    while (tufts.length < 130 && attempts < 1200) {
+    while (tufts.length < 150 && attempts < 1400) {
       attempts++;
-      const x = (rand() - 0.5) * 148;
-      const z = (rand() - 0.5) * 148;
-      if (isOnClearDriveZone(x, z)) continue;
+      const x = (rand() - 0.5) * 162;
+      const z = (rand() - 0.5) * 162;
+      if (isOnExclusionZone(x, z)) continue;
       tufts.push({
         x,
         z,
@@ -573,43 +708,18 @@ export function IslandBase() {
     }
 
     const flowers: { x: number; z: number; color: string }[] = [];
-    const flowerPalette = ['#FACC15', '#FB7185', '#F8FAFC', '#38BDF8'];
+    const flowerPalette = ['#FACC15', '#FB7185', '#FFFBEB', '#60A5FA'];
     attempts = 0;
-    while (flowers.length < 85 && attempts < 1000) {
+    while (flowers.length < 95 && attempts < 1200) {
       attempts++;
-      const x = (rand() - 0.5) * 148;
-      const z = (rand() - 0.5) * 148;
-      if (isOnClearDriveZone(x, z)) continue;
+      const x = (rand() - 0.5) * 162;
+      const z = (rand() - 0.5) * 162;
+      if (isOnExclusionZone(x, z)) continue;
       flowers.push({
         x,
         z,
         color: flowerPalette[flowers.length % flowerPalette.length],
       });
-    }
-
-    // Dashed center lines ONLY along open asphalt lanes (never inside plazas/bays)
-    const dashes: { x: number; z: number; rotY: number }[] = [];
-    for (let z = -39; z <= 51; z += 4.2) {
-      if (Math.abs(z - 6) < 4.5 || Math.abs(z - 40) < 3.2 || Math.abs(z - 18) < 2.6) continue;
-      dashes.push({ x: 0, z, rotY: 0 });
-    }
-    for (let z = -42; z <= 42; z += 4.2) {
-      dashes.push({ x: -46, z, rotY: 0 });
-      dashes.push({ x: 46, z, rotY: 0 });
-    }
-    for (let x = -42; x <= 42; x += 4.2) {
-      if (Math.abs(x) < 5.5) continue;
-      dashes.push({ x, z: 48, rotY: Math.PI / 2 });
-    }
-    for (let x = -42; x <= 42; x += 4.2) {
-      if (Math.abs(x) < 6) continue;
-      dashes.push({ x, z: -46.5, rotY: Math.PI / 2 });
-    }
-    for (let x = -38; x <= -6; x += 4.2) {
-      dashes.push({ x, z: 12, rotY: Math.PI / 2 });
-    }
-    for (let x = 6; x <= 38; x += 4.2) {
-      dashes.push({ x, z: -6, rotY: Math.PI / 2 });
     }
 
     return {
@@ -623,31 +733,66 @@ export function IslandBase() {
       lampBulbGeo: lbGeo,
       treeData: trees,
       rockData: rocks,
-      dashData: dashes,
       tuftData: tufts,
       flowerData: flowers,
     };
   }, []);
 
-  const groundSigns = useMemo(
+  // Riverbank safety invisible colliders (leaving bridges open!)
+  const riverBankColliders = useMemo(() => {
+    const segs: { x: number; z: number }[] = [];
+    const pts = SAMPLED_NETWORK.riverPts;
+    for (let i = 0; i < pts.length; i += 2) {
+      const [rx, rz] = pts[i];
+      if (isOnBridge(rx, rz)) continue;
+      segs.push({ x: rx, z: rz });
+    }
+    return segs;
+  }, []);
+
+  // Diegetic ground floor typography decals
+  const floorDecals = useMemo(
     () => [
       {
-        pos: [0, 0.032, 48] as [number, number, number],
-        tex: createGroundSignTexture('NH-44 NORTH', 'F1 PIT & NIIT ARCH ↑', '↑  ↑  ↑', '#E10600'),
+        pos: [0, 0.04, 60.5] as [number, number, number],
+        size: [7.6, 2.55] as [number, number],
+        tex: createFloorTypographyTexture('VIJAY REDDY', 'DRIVE TO EXPLORE ↑  ·  WASD + SHIFT', '#FACC15'),
       },
       {
-        pos: [-11, 0.032, 48] as [number, number, number],
-        tex: createGroundSignTexture('TECH TIFFIN', 'WEST LOOP →', '←', '#F59E0B'),
+        pos: [0, 0.04, 28.5] as [number, number, number],
+        size: [7.2, 2.4] as [number, number],
+        tex: createFloorTypographyTexture('F1 PIT LANE', 'PROJECTS LOOP  →', '#E10600'),
       },
       {
-        pos: [11, 0.032, 48] as [number, number, number],
-        tex: createGroundSignTexture('EAST LOOP', 'BOWLING & COFFEE →', '→', '#3B82F6'),
+        pos: [26, 0.04, 32.5] as [number, number, number],
+        size: [8.4, 2.6] as [number, number],
+        tex: createFloorTypographyTexture('BOWLING & DOMINOES', 'PLAYGROUND PLAZA', '#FB7185'),
       },
       {
-        pos: [0, 0.032, -46.5] as [number, number, number],
-        tex: createGroundSignTexture('NIIT NEEMRANA', 'ARCH & VOLLEYBALL ↑', '↑  ↑  ↑', '#22C55E'),
+        pos: [0, 0.04, -52.5] as [number, number, number],
+        size: [8.8, 2.5] as [number, number],
+        tex: createFloorTypographyTexture('NIIT UNIVERSITY', 'NEEMRANA · CAMPUS FINALE', '#4ADE80'),
       },
     ],
+    [],
+  );
+
+  const overheadSigns = useMemo(
+    () => [
+      {
+        pos: [0, 0, 35] as [number, number, number],
+        tex: createHighwayGantryTexture('NH-44 NORTH ↑ · F1 PIT LANE'),
+      },
+      {
+        pos: [0, 0, -39] as [number, number, number],
+        tex: createHighwayGantryTexture('NIIT NEEMRANA ↑ · VOLLEYBALL →'),
+      },
+    ],
+    [],
+  );
+
+  const mileTextures = useMemo(
+    () => MILE_MARKERS.map((m) => createMileMarkerTexture(m.label, m.km)),
     [],
   );
 
@@ -675,7 +820,7 @@ export function IslandBase() {
         color.set(t.color);
         crownsRef.current!.setColorAt(idx, color);
 
-        dummy.position.set(t.x, 0.012, t.z);
+        dummy.position.set(t.x, 0.015, t.z);
         dummy.rotation.set(-Math.PI / 2, 0, 0);
         dummy.scale.setScalar(t.scale * 2.5);
         dummy.updateMatrix();
@@ -701,7 +846,7 @@ export function IslandBase() {
     }
 
     if (dashesRef.current) {
-      dashData.forEach((d, idx) => {
+      dashes.forEach((d, idx) => {
         dummy.position.set(d.x, 0, d.z);
         dummy.rotation.set(0, d.rotY, 0);
         dummy.scale.setScalar(1);
@@ -753,14 +898,21 @@ export function IslandBase() {
       lampPolesRef.current.instanceMatrix.needsUpdate = true;
       lampBulbsRef.current.instanceMatrix.needsUpdate = true;
     }
-  }, [treeData, rockData, dashData, tuftData, flowerData]);
+  }, [treeData, rockData, dashes, tuftData, flowerData]);
 
   useEffect(() => {
     return () => {
-      cliffGeo.dispose();
-      kerbGeo.dispose();
+      islandTopGeo.dispose();
+      cliffWallGeo.dispose();
+      roadGeos.forEach((g) => g.dispose());
+      riverGeo.dispose();
       curbGeo.dispose();
-      markerGeo.dispose();
+      kerbGeo.dispose();
+      bridgeGeo.dispose();
+      aravalliGeo.dispose();
+      roundaboutCenterGeo.dispose();
+      boatGeo.dispose();
+      gantryGeo.dispose();
       trunkGeo.dispose();
       crownGeo.dispose();
       rockGeo.dispose();
@@ -769,18 +921,28 @@ export function IslandBase() {
       flowerGeo.dispose();
       lampPoleGeo.dispose();
       lampBulbGeo.dispose();
-      grassTex.dispose();
+      biomeTex.dispose();
       asphaltTex.dispose();
       paverTex.dispose();
+      boostTex.dispose();
       shadowTex.dispose();
-      groundSigns.forEach((s) => s.tex.dispose());
-      padTextures.forEach((t) => t.dispose());
+      floorDecals.forEach((d) => d.tex.dispose());
+      overheadSigns.forEach((o) => o.tex.dispose());
+      mileTextures.forEach((m) => m.dispose());
+      padTextures.forEach((p) => p.dispose());
     };
   }, [
-    cliffGeo,
-    kerbGeo,
+    islandTopGeo,
+    cliffWallGeo,
+    roadGeos,
+    riverGeo,
     curbGeo,
-    markerGeo,
+    kerbGeo,
+    bridgeGeo,
+    aravalliGeo,
+    roundaboutCenterGeo,
+    boatGeo,
+    gantryGeo,
     trunkGeo,
     crownGeo,
     rockGeo,
@@ -789,40 +951,73 @@ export function IslandBase() {
     flowerGeo,
     lampPoleGeo,
     lampBulbGeo,
-    grassTex,
+    biomeTex,
     asphaltTex,
     paverTex,
+    boostTex,
     shadowTex,
-    groundSigns,
+    floorDecals,
+    overheadSigns,
+    mileTextures,
     padTextures,
   ]);
 
+  // Animate bobbing river boat, waterfall foam voxels, and waving F1 roundabout flags
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (riverBoatRef.current) {
+      riverBoatRef.current.position.y = 0.08 + Math.sin(t * 2.2) * 0.1;
+      riverBoatRef.current.rotation.z = Math.sin(t * 1.8) * 0.07;
+      riverBoatRef.current.rotation.x = Math.cos(t * 1.4) * 0.04;
+      riverBoatRef.current.position.x = -23 + Math.sin(t * 0.35) * 4.5;
+    }
+    if (foamGroupRef.current) {
+      foamGroupRef.current.children.forEach((c, idx) => {
+        const phase = (t * 0.8 + idx * 0.25) % 1;
+        c.position.y = -0.3 - phase * 6.8;
+        c.scale.setScalar(1 - phase * 0.45);
+      });
+    }
+    if (flagsRef.current) {
+      flagsRef.current.children.forEach((f, idx) => {
+        f.rotation.y = Math.sin(t * 3.4 + idx) * 0.18;
+      });
+    }
+  });
+
   const waterColor =
     timeOfDay === 'night'
-      ? '#163850'
+      ? '#143852'
       : timeOfDay === 'sunset'
-        ? '#3E82A8'
-        : '#4FA8C5';
+        ? '#397B9D'
+        : '#4EC3E0';
 
   const lampsLit = timeOfDay === 'night' || timeOfDay === 'sunset';
 
   return (
     <group>
-      {/* Physics Ground Slab + Invisible Perimeter Safety Walls */}
+      {/* Physics Ground Slab + Outer Island Safety Walls */}
       <RigidBody type="fixed" friction={0} restitution={0.1}>
-        <CuboidCollider args={[80, 2, 80]} position={[0, -2, 0]} />
-        <CuboidCollider args={[80, 3, 1]} position={[0, 3, 80.5]} />
-        <CuboidCollider args={[80, 3, 1]} position={[0, 3, -80.5]} />
-        <CuboidCollider args={[1, 3, 80]} position={[80.5, 3, 0]} />
-        <CuboidCollider args={[1, 3, 80]} position={[-80.5, 3, 0]} />
+        <CuboidCollider args={[90, 2, 90]} position={[0, -2, 0]} />
+        <CuboidCollider args={[90, 3, 1]} position={[0, 3, 87]} />
+        <CuboidCollider args={[90, 3, 1]} position={[0, 3, -87]} />
+        <CuboidCollider args={[1, 3, 90]} position={[87, 3, 0]} />
+        <CuboidCollider args={[1, 3, 90]} position={[-87, 3, 0]} />
       </RigidBody>
 
-      {/* Solid Static Colliders for EVERY Tree, Boulder, Streetlight & Milepost */}
-      <RigidBody
-        type="fixed"
-        colliders={false}
-        userData={STATIC_OBSTACLE_USER_DATA}
-      >
+      {/* Non-Bridge Riverbank Guard Colliders so vehicle drives over bridges cleanly */}
+      <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
+        {riverBankColliders.map((seg, idx) => (
+          <CylinderCollider
+            key={`rb-${idx}`}
+            args={[0.9, 2.3]}
+            position={[seg.x, 0.9, seg.z]}
+          />
+        ))}
+      </RigidBody>
+
+      {/* Solid Static Colliders for Trees, Boulders, Streetlights, Roundabout Center, Mileposts & Aravalli Hills */}
+      <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
         {treeData.map((t, idx) => (
           <CylinderCollider
             key={`tc-${idx}`}
@@ -844,72 +1039,193 @@ export function IslandBase() {
             position={[sl[0], 2.1, sl[2]]}
           />
         ))}
+        <CylinderCollider
+          args={[1.1, 3.8]}
+          position={[ROUNDABOUT_CENTER[0], 1.1, ROUNDABOUT_CENTER[1]]}
+        />
         {MILE_MARKERS.map((mm, idx) => (
           <CuboidCollider
-            key={`mc-${idx}`}
-            args={[0.4, 0.7, 0.32]}
-            position={[mm[0], 0.7, mm[1]]}
+            key={`mm-${idx}`}
+            args={[0.55, 0.85, 0.4]}
+            position={[mm.pos[0], 0.85, mm.pos[1]]}
           />
         ))}
+        {overheadSigns.map((os, idx) => (
+          <group key={`os-${idx}`}>
+            <CuboidCollider
+              args={[0.35, 2.4, 0.35]}
+              position={[os.pos[0] - 5.0, 2.4, os.pos[2]]}
+            />
+            <CuboidCollider
+              args={[0.35, 2.4, 0.35]}
+              position={[os.pos[0] + 5.0, 2.4, os.pos[2]]}
+            />
+          </group>
+        ))}
+        {/* Aravalli Hills North Skyline Colliders */}
+        <CuboidCollider args={[14, 2.5, 4.5]} position={[-58, 2.5, -77]} />
+        <CuboidCollider args={[11, 2.0, 4.0]} position={[-32, 2.0, -79]} />
+        <CuboidCollider args={[13, 2.5, 4.5]} position={[58, 2.5, -77]} />
       </RigidBody>
 
-      {/* Stylized Water Plane */}
+      {/* Ocean Water Plane */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -9.05, 0]} receiveShadow>
-        <planeGeometry args={[1200, 1200]} />
-        <meshStandardMaterial color={waterColor} roughness={0.65} metalness={0.08} />
+        <planeGeometry args={[1400, 1400]} />
+        <meshStandardMaterial color={waterColor} roughness={0.62} metalness={0.08} />
       </mesh>
 
-      {/* Procedural Textured Grass Top Surface */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} receiveShadow>
-        <planeGeometry args={[160, 160]} />
-        <meshStandardMaterial map={grassTex} roughness={0.9} metalness={0.02} />
+      {/* Sculpted Multi-Biome Island Top & Cliffs */}
+      <mesh geometry={islandTopGeo} receiveShadow>
+        <meshStandardMaterial map={biomeTex} roughness={0.92} metalness={0.02} />
+      </mesh>
+      <mesh geometry={cliffWallGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+      <mesh geometry={aravalliGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+
+      {/* Winding Turquoise River Ribbon */}
+      <mesh geometry={riverGeo} receiveShadow>
+        <meshStandardMaterial
+          color="#4EC3E0"
+          roughness={0.32}
+          metalness={0.12}
+        />
       </mesh>
 
-      {/* Island Terracotta/Sandstone Cliffs, Kerbs, Curbs & Mileposts */}
-      <mesh geometry={cliffGeo} material={MATTE_VOXEL_MATERIAL} receiveShadow castShadow />
-      <mesh geometry={kerbGeo} material={MATTE_VOXEL_MATERIAL} receiveShadow />
-      <mesh geometry={curbGeo} material={MATTE_VOXEL_MATERIAL} receiveShadow />
-      <mesh geometry={markerGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+      {/* Animated Waterfall Cascade at North-East River Exit [40, -86] */}
+      <group ref={foamGroupRef} position={[40, 0, -86]}>
+        {[-1.8, -0.6, 0.6, 1.8].map((xOff, idx) => (
+          <mesh key={idx} position={[xOff, -2, 0]}>
+            <boxGeometry args={[0.9, 1.4, 0.9]} />
+            <meshStandardMaterial color="#E0F7FA" roughness={0.5} />
+          </mesh>
+        ))}
+      </group>
 
-      {/* Textured Asphalt Road Segments */}
-      {ROAD_RECTS.map((r, idx) => (
-        <mesh
-          key={`road-${idx}`}
-          position={[(r.x1 + r.x2) / 2, 0.018, (r.z1 + r.z2) / 2]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          receiveShadow
-        >
-          <planeGeometry args={[r.x2 - r.x1, r.z2 - r.z1]} />
+      {/* Tiny Bobbing Voxel River Boat */}
+      <group ref={riverBoatRef} position={[-23, 0.1, -25]} rotation={[0, 0.25, 0]}>
+        <mesh geometry={boatGeo} material={MATTE_VOXEL_MATERIAL} castShadow />
+      </group>
+
+      {/* 2 Drivable Arched Voxel Bridges */}
+      {BRIDGES.map((b) => (
+        <group key={b.id} position={[b.x, 0, b.z]} rotation={[0, b.rotY, 0]}>
+          <RigidBody type="fixed" colliders={false} friction={0}>
+            {/* Smooth continuous entry/crest/exit deck colliders */}
+            <CuboidCollider
+              args={[4.1, 0.18, 2.4]}
+              position={[0, 0.35, 4.4]}
+              rotation={[-0.17, 0, 0]}
+              friction={0}
+            />
+            <CuboidCollider
+              args={[4.1, 0.22, 2.7]}
+              position={[0, 0.92, 0]}
+              friction={0}
+            />
+            <CuboidCollider
+              args={[4.1, 0.18, 2.4]}
+              position={[0, 0.35, -4.4]}
+              rotation={[0.17, 0, 0]}
+              friction={0}
+            />
+          </RigidBody>
+          <RigidBody type="fixed" colliders={false} userData={STATIC_OBSTACLE_USER_DATA}>
+            <CuboidCollider args={[0.25, 0.95, 6.4]} position={[-4.15, 1.25, 0]} />
+            <CuboidCollider args={[0.25, 0.95, 6.4]} position={[4.15, 1.25, 0]} />
+          </RigidBody>
+          <mesh geometry={bridgeGeo} material={MATTE_VOXEL_MATERIAL} castShadow receiveShadow />
+        </group>
+      ))}
+
+      {/* Curved NH-44 Asphalt Road Ribbons + Roundabout Ring */}
+      {roadGeos.map((geo, idx) => (
+        <mesh key={`road-${idx}`} geometry={geo} receiveShadow>
           <meshStandardMaterial map={asphaltTex} roughness={0.88} metalness={0.04} />
         </mesh>
       ))}
+      <mesh
+        position={[ROUNDABOUT_CENTER[0], 0.025, ROUNDABOUT_CENTER[1]]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+      >
+        <ringGeometry args={[ROUNDABOUT_INNER_R, ROUNDABOUT_OUTER_R, 40]} />
+        <meshStandardMaterial map={asphaltTex} roughness={0.88} metalness={0.04} />
+      </mesh>
 
-      {/* Dedicated Paved Stone Pull-Off Parking Bays */}
-      {STONE_BAYS.map((b, idx) => (
-        <group key={`bay-${idx}`}>
+      {/* Roundabout Center Monument & Waving Checkered Flags */}
+      <group position={[ROUNDABOUT_CENTER[0], 0, ROUNDABOUT_CENTER[1]]}>
+        <mesh
+          geometry={roundaboutCenterGeo}
+          material={MATTE_VOXEL_MATERIAL}
+          castShadow
+          receiveShadow
+        />
+        <group ref={flagsRef}>
+          {[
+            [-1.6, -1.6],
+            [1.6, 1.6],
+          ].map(([fx, fz], i) => (
+            <group key={i} position={[fx, 0.3, fz]}>
+              <mesh position={[0, 1.4, 0]} castShadow>
+                <boxGeometry args={[0.14, 2.8, 0.14]} />
+                <meshStandardMaterial color="#F8FAFC" />
+              </mesh>
+              <mesh position={[0.55, 2.45, 0]}>
+                <boxGeometry args={[1.0, 0.55, 0.08]} />
+                <meshStandardMaterial color={i === 0 ? '#E10600' : '#111827'} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      </group>
+
+      {/* Raised Concrete Curbs & Red/White Apex Kerbs */}
+      <mesh geometry={curbGeo} material={MATTE_VOXEL_MATERIAL} receiveShadow />
+      <mesh geometry={kerbGeo} material={MATTE_VOXEL_MATERIAL} receiveShadow />
+
+      {/* Dedicated Stone Pull-Off Bays */}
+      {PULL_OFF_BAYS.map((b) => (
+        <group key={b.id}>
           <mesh
-            position={[(b.x1 + b.x2) / 2, 0.014, (b.z1 + b.z2) / 2]}
+            position={[b.x, 0.016, b.z]}
             rotation={[-Math.PI / 2, 0, 0]}
             receiveShadow
           >
-            <planeGeometry args={[b.x2 - b.x1 + 0.5, b.z2 - b.z1 + 0.5]} />
-            <meshStandardMaterial color="#94A3B8" roughness={0.85} />
+            <planeGeometry args={[b.w + 0.5, b.d + 0.5]} />
+            <meshStandardMaterial color="#CBD5E1" roughness={0.85} />
           </mesh>
           <mesh
-            position={[(b.x1 + b.x2) / 2, 0.02, (b.z1 + b.z2) / 2]}
+            position={[b.x, 0.024, b.z]}
             rotation={[-Math.PI / 2, 0, 0]}
             receiveShadow
           >
-            <planeGeometry args={[b.x2 - b.x1, b.z2 - b.z1]} />
+            <planeGeometry args={[b.w, b.d]} />
             <meshStandardMaterial map={paverTex} roughness={0.86} />
           </mesh>
         </group>
       ))}
 
+      {/* Glowing Embedded Road Speed Boost Strips (>>>) */}
+      {BOOST_STRIPS.map((bs) => (
+        <mesh
+          key={bs.id}
+          position={[bs.x, 0.036, bs.z]}
+          rotation={[-Math.PI / 2, 0, bs.rotY]}
+        >
+          <planeGeometry args={[3.2, 4.4]} />
+          <meshStandardMaterial
+            map={boostTex}
+            emissive="#22D3EE"
+            emissiveMap={boostTex}
+            emissiveIntensity={1.1}
+            roughness={0.5}
+          />
+        </mesh>
+      ))}
+
       {/* Instanced Road Dashes, Trees, Contact Shadows, Rocks, Grass Tufts, Flowers & Streetlights */}
       <instancedMesh
         ref={dashesRef}
-        args={[dashGeo, MATTE_VOXEL_MATERIAL, dashData.length]}
+        args={[dashGeo, MATTE_VOXEL_MATERIAL, dashes.length]}
         receiveShadow
       />
       <instancedMesh
@@ -917,7 +1233,7 @@ export function IslandBase() {
         args={[undefined, undefined, treeData.length]}
       >
         <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={0.75} />
+        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={0.68} />
       </instancedMesh>
       <instancedMesh
         ref={trunksRef}
@@ -960,7 +1276,7 @@ export function IslandBase() {
         <meshStandardMaterial
           color="#FEF08A"
           emissive="#FBBF24"
-          emissiveIntensity={lampsLit ? (timeOfDay === 'night' ? 3.2 : 1.6) : 0.15}
+          emissiveIntensity={lampsLit ? (timeOfDay === 'night' ? 3.0 : 1.6) : 0.15}
         />
       </instancedMesh>
 
@@ -969,30 +1285,73 @@ export function IslandBase() {
         STREETLIGHT_POSITIONS.map((sl, idx) => (
           <mesh
             key={`glow-${idx}`}
-            position={[sl[0], 0.025, sl[2]]}
+            position={[sl[0], 0.032, sl[2]]}
             rotation={[-Math.PI / 2, 0, 0]}
           >
-            <circleGeometry args={[3.6, 20]} />
+            <circleGeometry args={[3.8, 20]} />
             <meshBasicMaterial
               color="#FDE047"
               transparent
-              opacity={timeOfDay === 'night' ? 0.22 : 0.1}
+              opacity={timeOfDay === 'night' ? 0.24 : 0.12}
               depthWrite={false}
             />
           </mesh>
         ))}
 
-      {/* Diegetic Ground Directional Signs */}
-      {groundSigns.map((sign, i) => (
+      {/* Diegetic Ground Floor Typography Decals */}
+      {floorDecals.map((dec, idx) => (
         <mesh
-          key={i}
-          position={sign.pos}
+          key={`fdec-${idx}`}
+          position={dec.pos}
           rotation={[-Math.PI / 2, 0, 0]}
-          receiveShadow
         >
-          <planeGeometry args={[5.4, 2.7]} />
-          <meshStandardMaterial map={sign.tex} roughness={0.88} metalness={0.04} />
+          <planeGeometry args={dec.size} />
+          <meshStandardMaterial
+            map={dec.tex}
+            transparent
+            roughness={0.85}
+            depthWrite={false}
+          />
         </mesh>
+      ))}
+
+      {/* Overhead Green Highway Gantry Signs */}
+      {overheadSigns.map((os, idx) => (
+        <group key={`osg-${idx}`} position={os.pos}>
+          <mesh geometry={gantryGeo} material={MATTE_VOXEL_MATERIAL} castShadow />
+          <mesh position={[0, 4.65, 0.3]}>
+            <planeGeometry args={[7.1, 1.4]} />
+            <meshStandardMaterial
+              map={os.tex}
+              emissive="#FFFFFF"
+              emissiveMap={os.tex}
+              emissiveIntensity={lampsLit ? 0.7 : 0.25}
+            />
+          </mesh>
+          <mesh position={[0, 4.65, -0.3]} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[7.1, 1.4]} />
+            <meshStandardMaterial
+              map={os.tex}
+              emissive="#FFFFFF"
+              emissiveMap={os.tex}
+              emissiveIntensity={lampsLit ? 0.7 : 0.25}
+            />
+          </mesh>
+        </group>
+      ))}
+
+      {/* NH-44 Highway Milestone Stones */}
+      {MILE_MARKERS.map((mm, idx) => (
+        <group key={`mile-${idx}`} position={[mm.pos[0], 0, mm.pos[1]]}>
+          <mesh position={[0, 0.8, 0]} castShadow receiveShadow>
+            <boxGeometry args={[1.05, 1.6, 0.48]} />
+            <meshStandardMaterial color="#E2E8F0" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.85, 0.25]}>
+            <planeGeometry args={[0.98, 1.35]} />
+            <meshStandardMaterial map={mileTextures[idx]} roughness={0.75} />
+          </mesh>
+        </group>
       ))}
 
       {/* 10 Glowing Landmark Parking Trigger Pads (inside Pull-Off Bays) */}
@@ -1005,7 +1364,7 @@ export function IslandBase() {
         return (
           <group
             key={lm.id}
-            position={[lm.coords[0], 0.032, lm.coords[1]]}
+            position={[lm.coords[0], 0.036, lm.coords[1]]}
             onClick={(e) => {
               e.stopPropagation();
               soundEngine.playUiChime();
@@ -1019,16 +1378,16 @@ export function IslandBase() {
             }}
           >
             <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[2.5, 2.95, 32]} />
+              <ringGeometry args={[2.35, 2.8, 32]} />
               <meshStandardMaterial
                 color={lm.accentColor}
                 emissive={lm.accentColor}
-                emissiveIntensity={isActive ? 1.5 : isVisited ? 0.55 : 0.9}
+                emissiveIntensity={isActive ? 1.5 : isVisited ? 0.55 : 0.95}
                 roughness={0.5}
               />
             </mesh>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.004, 0]}>
-              <circleGeometry args={[2.45, 32]} />
+              <circleGeometry args={[2.32, 32]} />
               <meshStandardMaterial
                 color={lm.accentColor}
                 transparent
@@ -1039,7 +1398,7 @@ export function IslandBase() {
             </mesh>
             {progress > 0.02 && (
               <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]}>
-                <circleGeometry args={[2.4 * Math.min(1, progress), 32]} />
+                <circleGeometry args={[2.3 * Math.min(1, progress), 32]} />
                 <meshStandardMaterial
                   color="#FFFFFF"
                   emissive={lm.accentColor}
@@ -1050,8 +1409,8 @@ export function IslandBase() {
               </mesh>
             )}
             {tex && (
-              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 2.1]}>
-                <planeGeometry args={[4.2, 1.05]} />
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 2.05]}>
+                <planeGeometry args={[4.1, 1.0]} />
                 <meshStandardMaterial map={tex} roughness={0.85} />
               </mesh>
             )}
@@ -1061,7 +1420,7 @@ export function IslandBase() {
 
       {/* Dedicated Pit-Box Vehicle Swap Bay (Ducati <-> Scuderia F1 Car) */}
       <group
-        position={[PIT_SWAP_COORDS[0], 0.032, PIT_SWAP_COORDS[1]]}
+        position={[PIT_SWAP_COORDS[0], 0.036, PIT_SWAP_COORDS[1]]}
         onClick={(e) => {
           e.stopPropagation();
           soundEngine.playPitSwap();
@@ -1075,7 +1434,7 @@ export function IslandBase() {
         }}
       >
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[2.4, 2.85, 4]} />
+          <ringGeometry args={[2.3, 2.75, 4]} />
           <meshStandardMaterial
             color="#D4AF37"
             emissive="#D4AF37"
@@ -1083,7 +1442,7 @@ export function IslandBase() {
           />
         </mesh>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.003, 0]}>
-          <circleGeometry args={[2.35, 4]} />
+          <circleGeometry args={[2.25, 4]} />
           <meshStandardMaterial
             color="#DC0000"
             emissive="#DC0000"
@@ -1094,7 +1453,7 @@ export function IslandBase() {
         </mesh>
         {pitSwapProgress > 0.02 && (
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]}>
-            <circleGeometry args={[2.2 * Math.min(1, pitSwapProgress), 24]} />
+            <circleGeometry args={[2.15 * Math.min(1, pitSwapProgress), 24]} />
             <meshStandardMaterial
               color="#FDE047"
               emissive="#FACC15"
@@ -1105,8 +1464,8 @@ export function IslandBase() {
           </mesh>
         )}
         {padTextures.get('__pitswap') && (
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 2.3]}>
-            <planeGeometry args={[4.4, 1.1]} />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 2.25]}>
+            <planeGeometry args={[4.2, 1.05]} />
             <meshStandardMaterial map={padTextures.get('__pitswap')} roughness={0.85} />
           </mesh>
         )}

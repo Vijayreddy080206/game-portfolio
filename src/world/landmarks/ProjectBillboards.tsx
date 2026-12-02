@@ -36,20 +36,20 @@ function wrapTextLines(
 
 function createBillboardTexture(lm: LandmarkItem): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 320;
+  canvas.width = 1024;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Deep studio slate card background
+    // Rich dark studio slate card
     ctx.fillStyle = '#0F172A';
-    ctx.fillRect(0, 0, 512, 320);
+    ctx.fillRect(0, 0, 1024, 512);
 
-    // Accent border & top strip
+    // Top accent strip + subtle frame
     ctx.fillStyle = lm.accentColor;
-    ctx.fillRect(0, 0, 512, 12);
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 508, 316);
+    ctx.fillRect(0, 0, 1024, 18);
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 1018, 506);
 
     // Category pill
     const catLabel =
@@ -59,64 +59,76 @@ function createBillboardTexture(lm: LandmarkItem): THREE.CanvasTexture {
           ? 'CAMPUS FINALE'
           : 'PIT-STOP HUB';
     ctx.fillStyle = lm.accentColor;
-    ctx.fillRect(26, 30, 178, 30);
+    ctx.beginPath();
+    ctx.roundRect(48, 48, 280, 48, 10);
+    ctx.fill();
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 16px "JetBrains Mono", monospace';
-    ctx.textAlign = 'left';
+    ctx.font = 'bold 24px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(catLabel, 38, 45);
+    ctx.fillText(catLabel, 188, 73);
 
     // Zone text
     ctx.fillStyle = '#94A3B8';
-    ctx.font = '600 17px "JetBrains Mono", monospace';
+    ctx.font = 'bold 26px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(lm.zone.toUpperCase(), 486, 45);
+    ctx.fillText(lm.zone.toUpperCase(), 976, 73);
 
-    // Project Title (wrapped cleanly)
+    // Bold Project Title
     ctx.fillStyle = '#F8FAFC';
-    ctx.font = 'bold 31px "Space Grotesk", sans-serif';
+    ctx.font = 'bold 54px "Space Grotesk", sans-serif';
     ctx.textAlign = 'left';
-    const lines = wrapTextLines(ctx, lm.title, 460, 2);
+    const lines = wrapTextLines(ctx, lm.title, 924, 2);
     lines.forEach((line, idx) => {
-      ctx.fillText(line, 26, 98 + idx * 38);
+      ctx.fillText(line, 48, 162 + idx * 64);
     });
 
-    // Visual mini-diagram / accent bar
-    const barY = lines.length > 1 ? 168 : 148;
+    // Visual accent bar
+    const barY = lines.length > 1 ? 276 : 244;
     ctx.fillStyle = '#1E293B';
-    ctx.fillRect(26, barY, 460, 14);
+    ctx.beginPath();
+    ctx.roundRect(48, barY, 928, 20, 10);
+    ctx.fill();
     ctx.fillStyle = lm.accentColor;
-    ctx.fillRect(26, barY, 260, 14);
+    ctx.beginPath();
+    ctx.roundRect(48, barY, 540, 20, 10);
+    ctx.fill();
     ctx.fillStyle = '#E2E8F0';
-    ctx.fillRect(294, barY, 96, 14);
+    ctx.beginPath();
+    ctx.roundRect(606, barY, 180, 20, 10);
+    ctx.fill();
 
-    // Top Tech Stack pills (fitted cleanly without mid-word ellipsis)
+    // Top 3 Tech Stack pills (fitted cleanly without ellipsis)
     const pills = lm.techStack.slice(0, 3);
-    let px = 26;
-    const py = 204;
-    ctx.font = '600 15px "JetBrains Mono", monospace';
+    let px = 48;
+    const py = 330;
+    ctx.font = 'bold 26px "JetBrains Mono", monospace';
     for (const pill of pills) {
-      const label = pill.length > 18 ? pill.split(' ')[0] : pill;
-      const w = ctx.measureText(label).width + 20;
-      if (px + w > 488) break;
+      const label = pill.length > 20 ? pill.split(' ')[0] : pill;
+      const w = ctx.measureText(label).width + 38;
+      if (px + w > 976) break;
       ctx.fillStyle = '#1E293B';
-      ctx.fillRect(px, py, w, 34);
+      ctx.beginPath();
+      ctx.roundRect(px, py, w, 54, 10);
+      ctx.fill();
       ctx.strokeStyle = lm.accentColor;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(px, py, w, 34);
-      ctx.fillStyle = '#E2E8F0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(px, py, w, 54, 10);
+      ctx.stroke();
+      ctx.fillStyle = '#F1F5F9';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, px + 10, py + 17);
-      px += w + 8;
+      ctx.fillText(label, px + 19, py + 28);
+      px += w + 16;
     }
 
-    // Bottom interaction cue
+    // Bottom interaction cue bar
     ctx.fillStyle = '#1E293B';
-    ctx.fillRect(0, 266, 512, 54);
+    ctx.fillRect(0, 424, 1024, 88);
     ctx.fillStyle = '#FACC15';
-    ctx.font = 'bold 18px "JetBrains Mono", monospace';
+    ctx.font = 'bold 28px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('PARK ON BAY OR CLICK TO INSPECT  →', 256, 294);
+    ctx.fillText('PARK ON BAY OR CLICK TO INSPECT  →', 512, 468);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -131,11 +143,10 @@ export function ProjectBillboards() {
   const frameGeo = useMemo(
     () =>
       buildVoxelGeometry([
-        // Two sturdy dark steel legs
-        { x: -1.45, y: 0.9, z: 0, w: 0.24, h: 1.8, d: 0.24, color: '#1E293B' },
-        { x: 1.45, y: 0.9, z: 0, w: 0.24, h: 1.8, d: 0.24, color: '#1E293B' },
-        { x: -1.45, y: 0.1, z: 0, w: 0.55, h: 0.2, d: 0.55, color: '#475569' },
-        { x: 1.45, y: 0.1, z: 0, w: 0.55, h: 0.2, d: 0.55, color: '#475569' },
+        { x: -1.65, y: 0.95, z: 0, w: 0.26, h: 1.9, d: 0.26, color: '#1E293B' },
+        { x: 1.65, y: 0.95, z: 0, w: 0.26, h: 1.9, d: 0.26, color: '#1E293B' },
+        { x: -1.65, y: 0.1, z: 0, w: 0.6, h: 0.2, d: 0.6, color: '#475569' },
+        { x: 1.65, y: 0.1, z: 0, w: 0.6, h: 0.2, d: 0.6, color: '#475569' },
       ]),
     [],
   );
@@ -143,7 +154,7 @@ export function ProjectBillboards() {
   const boardBackingGeo = useMemo(
     () =>
       buildVoxelGeometry([
-        { x: 0, y: 0, z: -0.1, w: 4.3, h: 2.75, d: 0.18, color: '#1E293B' },
+        { x: 0, y: 0, z: -0.1, w: 4.9, h: 2.55, d: 0.18, color: '#1E293B' },
       ]),
     [],
   );
@@ -195,7 +206,7 @@ export function ProjectBillboards() {
               colliders={false}
               userData={STATIC_OBSTACLE_USER_DATA}
             >
-              <CuboidCollider args={[1.7, 1.5, 0.35]} position={[0, 1.5, 0]} />
+              <CuboidCollider args={[1.9, 1.5, 0.35]} position={[0, 1.5, 0]} />
             </RigidBody>
 
             <mesh
@@ -205,8 +216,8 @@ export function ProjectBillboards() {
               receiveShadow
             />
 
-            {/* Tilted Easel Screen angled ~22° upward toward isometric camera */}
-            <group position={[0, 2.35, 0.05]} rotation={[-0.36, 0, 0]}>
+            {/* Tilted 35-deg Easel Screen facing South-East isometric camera */}
+            <group position={[0, 2.38, 0.05]} rotation={[-0.36, 0, 0]}>
               <mesh
                 geometry={boardBackingGeo}
                 material={MATTE_VOXEL_MATERIAL}
@@ -214,13 +225,13 @@ export function ProjectBillboards() {
               />
               {tex && (
                 <mesh position={[0, 0, 0.01]}>
-                  <planeGeometry args={[4.05, 2.52]} />
+                  <planeGeometry args={[4.66, 2.33]} />
                   <meshStandardMaterial
                     map={tex}
                     emissive="#FFFFFF"
                     emissiveMap={tex}
-                    emissiveIntensity={isNight ? 0.58 : 0.28}
-                    roughness={0.6}
+                    emissiveIntensity={isNight ? 0.6 : 0.25}
+                    roughness={0.55}
                   />
                 </mesh>
               )}

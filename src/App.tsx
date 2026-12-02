@@ -2,6 +2,7 @@ import { SceneWorld } from './world/SceneWorld';
 import { TelemetryHUD } from './ui/TelemetryHUD';
 import { ProjectDrawer } from './ui/ProjectDrawer';
 import { Recruiter2DView } from './ui/Recruiter2DView';
+import { TacticalMapModal } from './ui/TacticalMapModal';
 
 export function App() {
   return (
@@ -9,6 +10,7 @@ export function App() {
       <SceneWorld />
       <TelemetryHUD />
       <ProjectDrawer />
+      <TacticalMapModal />
       <Recruiter2DView />
     </main>
   );

@@ -4,6 +4,8 @@ import {
   FileText,
   Flame,
   Gauge,
+  Map as MapIcon,
+  Maximize2,
   Megaphone,
   Moon,
   Radio,
@@ -15,10 +17,16 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import { BOWLING_CENTER, LANDMARKS, PIT_SWAP_COORDS } from '../data/journeyData';
+import { LANDMARKS } from '../data/journeyData';
 import { useWorldStore } from '../store/useWorldStore';
-import { cameraBumpState, driveInput, liveVehiclePose, shockwaveState } from '../engine/inputState';
+import {
+  cameraBumpState,
+  driveInput,
+  liveVehiclePose,
+  shockwaveState,
+} from '../engine/inputState';
 import { soundEngine } from '../engine/SoundEngine';
+import { TacticalIslandSvg } from './TacticalIslandSvg';
 
 export function TelemetryHUD() {
   const viewMode = useWorldStore((s) => s.viewMode);
@@ -27,11 +35,13 @@ export function TelemetryHUD() {
   const speedKmh = useWorldStore((s) => s.speedKmh);
   const bestSpeedKmh = useWorldStore((s) => s.bestSpeedKmh);
   const isBoosting = useWorldStore((s) => s.isBoosting);
+  const isBoostPadActive = useWorldStore((s) => s.isBoostPadActive);
   const activeZone = useWorldStore((s) => s.activeZone);
   const activePadId = useWorldStore((s) => s.activePadId);
   const padProgress = useWorldStore((s) => s.padProgress);
   const pitSwapProgress = useWorldStore((s) => s.pitSwapProgress);
   const openDrawerId = useWorldStore((s) => s.openDrawerId);
+  const isMapOpen = useWorldStore((s) => s.isMapOpen);
   const gpRadioMessage = useWorldStore((s) => s.gpRadioMessage);
   const gpRadioId = useWorldStore((s) => s.gpRadioId);
   const volleyballScore = useWorldStore((s) => s.volleyballScore);
@@ -39,11 +49,13 @@ export function TelemetryHUD() {
   const hasDriven = useWorldStore((s) => s.hasDriven);
   const discoveredIds = useWorldStore((s) => s.discoveredIds);
   const vehicleMapPos = useWorldStore((s) => s.vehicleMapPos);
+  const vehicleMapYaw = useWorldStore((s) => s.vehicleMapYaw);
 
   const setViewMode = useWorldStore((s) => s.setViewMode);
   const toggleVehicleType = useWorldStore((s) => s.toggleVehicleType);
   const cycleTimeOfDay = useWorldStore((s) => s.cycleTimeOfDay);
   const toggleAudioMuted = useWorldStore((s) => s.toggleAudioMuted);
+  const toggleMapOpen = useWorldStore((s) => s.toggleMapOpen);
   const triggerReset = useWorldStore((s) => s.triggerReset);
   const requestTeleport = useWorldStore((s) => s.requestTeleport);
   const openDrawer = useWorldStore((s) => s.openDrawer);
@@ -51,7 +63,7 @@ export function TelemetryHUD() {
   const triggerGpRadio = useWorldStore((s) => s.triggerGpRadio);
   const markDriven = useWorldStore((s) => s.markDriven);
 
-  const [hoveredMapId, setHoveredMapId] = useState<string | null>(null);
+  const [hoveredMapLabel, setHoveredMapLabel] = useState<string | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
 
   useEffect(() => {
@@ -66,7 +78,6 @@ export function TelemetryHUD() {
     return () => window.removeEventListener('resize', checkTouch);
   }, []);
 
-  // Auto-dismiss GP Radio toast cleanly
   useEffect(() => {
     if (!gpRadioMessage) return;
     const timer = window.setTimeout(() => {
@@ -80,8 +91,6 @@ export function TelemetryHUD() {
   const activeLandmark = activePadId
     ? LANDMARKS.find((l) => l.id === activePadId)
     : null;
-
-  const mapPct = (val: number) => `${((val + 80) / 160) * 100}%`;
 
   const bindTouchKey = (key: keyof typeof driveInput) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -105,15 +114,12 @@ export function TelemetryHUD() {
     <div className="fixed inset-0 pointer-events-none z-20 flex flex-col justify-between p-3 sm:p-5 select-none">
       {/* TOP BAR */}
       <div className="flex items-start justify-between gap-3">
-        {/* Top-Left: Identity, Sector & Vehicle Pill */}
+        {/* Top-Left: Compact Identity, Sector & Vehicle Swap Pill */}
         <div className="pointer-events-auto flex flex-col gap-1.5">
           <div className="flex items-center gap-2 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-3.5 py-2 shadow-lg">
             <span className="h-2.5 w-2.5 rounded-full bg-red-600 shadow-[0_0_8px_#dc2626]" />
             <span className="font-display text-xs sm:text-sm font-bold tracking-wider text-white">
               VIJAY · NH-44 ISLAND
-            </span>
-            <span className="hidden sm:inline-block text-[11px] font-mono-tech text-slate-400 border-l border-white/15 pl-2">
-              {discoveredIds.length}/{LANDMARKS.length} STOPS
             </span>
           </div>
 
@@ -156,7 +162,7 @@ export function TelemetryHUD() {
           {gpRadioMessage && (
             <div
               key={gpRadioId}
-              className="max-w-lg rounded-xl bg-slate-950/85 backdrop-blur-md border border-red-500/40 px-4 py-2 shadow-xl flex items-center gap-2.5 animate-fade-in"
+              className="max-w-lg rounded-xl bg-slate-950/85 backdrop-blur-md border border-red-500/40 px-4 py-2 shadow-xl flex items-center gap-2.5"
             >
               <Radio className="w-4 h-4 text-red-500 shrink-0 animate-pulse" />
               <p className="text-xs font-mono-tech text-slate-100 leading-snug">
@@ -166,7 +172,7 @@ export function TelemetryHUD() {
           )}
         </div>
 
-        {/* Top-Right: 2D CV Mode, Lighting Toggle & Audio */}
+        {/* Top-Right: 2D CV Mode, Lighting Cycle & Audio Toggle */}
         <div className="pointer-events-auto flex items-center gap-2">
           <button
             type="button"
@@ -231,7 +237,7 @@ export function TelemetryHUD() {
 
       {/* CENTER-BOTTOM PROMPT (Parking Pad / Pit-Box Swap) */}
       <div className="flex flex-col items-center gap-2 my-auto justify-end pb-2">
-        {activeLandmark && !openDrawerId && (
+        {activeLandmark && !openDrawerId && !isMapOpen && (
           <div className="pointer-events-auto rounded-2xl bg-slate-950/85 backdrop-blur-md border border-white/20 px-4 py-2.5 shadow-2xl flex items-center gap-3">
             <div>
               <div className="text-[11px] font-mono-tech uppercase tracking-wider text-slate-400">
@@ -263,7 +269,7 @@ export function TelemetryHUD() {
           </div>
         )}
 
-        {pitSwapProgress > 0.03 && !openDrawerId && (
+        {pitSwapProgress > 0.03 && !openDrawerId && !isMapOpen && (
           <div className="rounded-xl bg-slate-950/85 backdrop-blur-md border border-amber-400/40 px-4 py-2 shadow-xl">
             <div className="text-xs font-mono-tech text-amber-300 font-bold text-center">
               PIT BOX SWAP · {vehicleType === 'ducati' ? 'DUCATI → SCUDERIA F1' : 'F1 → DUCATI'}
@@ -278,18 +284,18 @@ export function TelemetryHUD() {
         )}
       </div>
 
-      {/* BOTTOM BAR */}
+      {/* BOTTOM BAR: LEFT TACTICAL MINI-MAP + CENTER KEYCAP STRIP + RIGHT SPEEDOMETER */}
       <div className="flex items-end justify-between gap-3">
-        {/* Bottom-Left: Keycap Legend (Desktop) OR Touch Controls (Mobile) */}
-        <div className="pointer-events-auto">
-          {isTouchDevice ? (
+        {/* Bottom-Left: Upgraded Tactical Interactive Island Mini-Map */}
+        <div className="pointer-events-auto flex flex-col gap-2">
+          {isTouchDevice && (
             <div className="flex items-end gap-2">
-              <div className="grid grid-cols-3 gap-1.5 bg-slate-950/60 backdrop-blur-md p-2 rounded-2xl border border-white/15">
+              <div className="grid grid-cols-3 gap-1 bg-slate-950/65 backdrop-blur-md p-1.5 rounded-2xl border border-white/15">
                 <div />
                 <button
                   type="button"
                   {...bindTouchKey('forward')}
-                  className="w-11 h-11 rounded-xl bg-white/15 active:bg-red-600 text-white font-bold flex items-center justify-center"
+                  className="w-10 h-10 rounded-xl bg-white/15 active:bg-red-600 text-white font-bold flex items-center justify-center"
                 >
                   ▲
                 </button>
@@ -297,249 +303,218 @@ export function TelemetryHUD() {
                 <button
                   type="button"
                   {...bindTouchKey('left')}
-                  className="w-11 h-11 rounded-xl bg-white/15 active:bg-red-600 text-white font-bold flex items-center justify-center"
+                  className="w-10 h-10 rounded-xl bg-white/15 active:bg-red-600 text-white font-bold flex items-center justify-center"
                 >
                   ◀
                 </button>
                 <button
                   type="button"
                   {...bindTouchKey('backward')}
-                  className="w-11 h-11 rounded-xl bg-white/15 active:bg-red-600 text-white font-bold flex items-center justify-center"
+                  className="w-10 h-10 rounded-xl bg-white/15 active:bg-red-600 text-white font-bold flex items-center justify-center"
                 >
                   ▼
                 </button>
                 <button
                   type="button"
                   {...bindTouchKey('right')}
-                  className="w-11 h-11 rounded-xl bg-white/15 active:bg-red-600 text-white font-bold flex items-center justify-center"
+                  className="w-10 h-10 rounded-xl bg-white/15 active:bg-red-600 text-white font-bold flex items-center justify-center"
                 >
                   ▶
                 </button>
               </div>
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1">
                 <button
                   type="button"
                   {...bindTouchKey('boost')}
-                  className="px-3.5 py-2.5 rounded-xl bg-red-600/90 active:bg-red-500 text-white font-mono-tech text-xs font-bold shadow"
+                  className="px-3 py-2 rounded-xl bg-red-600/90 text-white font-mono-tech text-[11px] font-bold"
                 >
                   BOOST
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playHorn(vehicleType);
-                    shockwaveState.nonce += 1;
-                    shockwaveState.x = liveVehiclePose.x;
-                    shockwaveState.z = liveVehiclePose.z;
-                    cameraBumpState.intensity = Math.max(cameraBumpState.intensity, 0.25);
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-amber-500/90 text-slate-950 font-mono-tech text-xs font-bold"
-                >
-                  HORN
-                </button>
-                <button
-                  type="button"
                   onClick={() => triggerReset()}
-                  className="px-3.5 py-2 rounded-xl bg-slate-900/80 border border-white/15 text-slate-200 font-mono-tech text-xs"
+                  className="px-3 py-1.5 rounded-xl bg-slate-900/80 border border-white/15 text-slate-200 font-mono-tech text-[11px]"
                 >
                   RESET
                 </button>
               </div>
             </div>
-          ) : (
-            <div
-              className={`rounded-xl bg-slate-950/70 backdrop-blur-md border border-white/15 px-3.5 py-2.5 transition-opacity duration-500 ${
-                hasDriven ? 'opacity-45 hover:opacity-100' : 'opacity-100'
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-3 text-xs font-mono-tech text-slate-200">
-                <span className="flex items-center gap-1.5">
-                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-[11px]">
-                    WASD
-                  </kbd>
-                  <span className="text-slate-400">Drive</span>
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-[11px]">
-                    SHIFT
-                  </kbd>
-                  <span className="text-slate-400">Boost</span>
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-[11px]">
-                    SPACE
-                  </kbd>
-                  <span className="text-slate-400">Drift</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playHorn(vehicleType);
-                    shockwaveState.nonce += 1;
-                    shockwaveState.x = liveVehiclePose.x;
-                    shockwaveState.z = liveVehiclePose.z;
-                    cameraBumpState.intensity = Math.max(cameraBumpState.intensity, 0.25);
-                  }}
-                  className="flex items-center gap-1 text-slate-300 hover:text-amber-300 cursor-pointer"
-                  title="Horn & Radial Shockwave (H)"
-                >
-                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-[11px]">
-                    H
-                  </kbd>
-                  <Megaphone className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => triggerReset()}
-                  className="flex items-center gap-1 text-slate-300 hover:text-white cursor-pointer"
-                  title="Reset to Pulivendula Spawn (R)"
-                >
-                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-[11px]">
-                    R
-                  </kbd>
-                  <RotateCcw className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
           )}
-        </div>
 
-        {/* Bottom-Right: F1 Speedometer + Interactive Island Mini-Map */}
-        <div className="pointer-events-auto flex items-end gap-2.5">
-          {/* Speedometer + Trap & Volleyball Badges */}
-          <div className="rounded-2xl bg-slate-950/80 backdrop-blur-md border border-white/15 px-3.5 py-2.5 shadow-xl min-w-[138px]">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono-tech text-2xl sm:text-3xl font-bold text-white tabular-nums">
-                {speedKmh}
+          <div className="w-[168px] sm:w-[210px] rounded-2xl bg-slate-950/85 backdrop-blur-xl border border-white/18 shadow-2xl overflow-hidden flex flex-col">
+            {/* Tactical Map Header */}
+            <div className="px-2.5 py-1.5 border-b border-white/10 flex items-center justify-between bg-slate-900/60">
+              <span className="flex items-center gap-1.5 text-[10px] font-mono-tech font-bold text-slate-200 tracking-wider">
+                <MapIcon className="w-3 h-3 text-cyan-400" />
+                TACTICAL MAP
               </span>
-              <span className="text-[11px] font-mono-tech text-slate-400">KM/H</span>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.unlock();
+                  soundEngine.playUiChime();
+                  toggleMapOpen();
+                }}
+                className="flex items-center gap-1 rounded bg-white/10 hover:bg-white/20 px-1.5 py-0.5 text-[9px] font-mono-tech text-amber-300 font-bold cursor-pointer"
+                title="Expand Full Map (M)"
+              >
+                <Maximize2 className="w-2.5 h-2.5" />
+                <span>[M]</span>
+              </button>
             </div>
 
-            {/* Boost & Speed Bar */}
-            <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className={`h-full transition-all duration-75 ${
-                  isBoosting ? 'bg-amber-400' : 'bg-red-600'
-                }`}
-                style={{
-                  width: `${Math.min(100, Math.round((speedKmh / 130) * 100))}%`,
+            {/* 1:1 Live Island SVG Map */}
+            <div className="relative w-full aspect-square">
+              <TacticalIslandSvg
+                vehiclePos={vehicleMapPos}
+                vehicleYaw={vehicleMapYaw}
+                discoveredIds={discoveredIds}
+                onHoverLabel={setHoveredMapLabel}
+                onSelectLandmark={(_id, coords, label) => {
+                  soundEngine.unlock();
+                  soundEngine.playUiChime();
+                  requestTeleport([coords[0], 0.95, coords[1]]);
+                  triggerGpRadio(`GP: Warped to ${label}.`);
+                }}
+                onSelectSpecial={(coords, msg) => {
+                  soundEngine.unlock();
+                  soundEngine.playUiChime();
+                  requestTeleport([coords[0], 0.95, coords[1]]);
+                  triggerGpRadio(msg);
                 }}
               />
+              {/* Floating Tooltip */}
+              <div className="absolute bottom-1.5 left-1.5 right-1.5 text-center pointer-events-none">
+                <span className="inline-block px-2 py-0.5 rounded-md bg-slate-950/90 border border-white/10 text-[9px] font-mono-tech text-slate-100 truncate max-w-full shadow">
+                  {hoveredMapLabel ?? 'CLICK PIN TO WARP'}
+                </span>
+              </div>
             </div>
+          </div>
+        </div>
 
-            <div className="mt-2 flex items-center justify-between text-[10px] font-mono-tech text-slate-400">
-              <span className="flex items-center gap-1">
-                <Gauge className="w-3 h-3 text-red-500" />
-                TOP {bestSpeedKmh}
-              </span>
-              {isBoosting && (
-                <span className="flex items-center gap-0.5 text-amber-400 font-bold">
+        {/* Bottom-Center: Ultra-Minimal Translucent Keycap Legend (Desktop) */}
+        {!isTouchDevice && (
+          <div
+            className={`pointer-events-auto hidden lg:flex items-center gap-3 rounded-xl bg-slate-950/65 backdrop-blur-md border border-white/12 px-3.5 py-2 text-[11px] font-mono-tech text-slate-200 transition-opacity duration-500 ${
+              hasDriven ? 'opacity-40 hover:opacity-100' : 'opacity-95'
+            }`}
+          >
+            <span>
+              <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 mr-1">
+                WASD
+              </kbd>
+              Drive
+            </span>
+            <span>
+              <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 mr-1">
+                SHIFT
+              </kbd>
+              Boost
+            </span>
+            <span>
+              <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 mr-1">
+                SPACE
+              </kbd>
+              Drift
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playHorn(vehicleType);
+                shockwaveState.nonce += 1;
+                shockwaveState.x = liveVehiclePose.x;
+                shockwaveState.z = liveVehiclePose.z;
+                cameraBumpState.intensity = Math.max(cameraBumpState.intensity, 0.25);
+              }}
+              className="flex items-center gap-1 hover:text-amber-300 cursor-pointer"
+              title="Horn & Shockwave (H)"
+            >
+              <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15">
+                H
+              </kbd>
+              <Megaphone className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleMapOpen()}
+              className="flex items-center gap-1 hover:text-cyan-300 cursor-pointer"
+              title="Expand Map (M)"
+            >
+              <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15">
+                M
+              </kbd>
+              Map
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerReset()}
+              className="flex items-center gap-1 hover:text-white cursor-pointer"
+              title="Reset to Spawn (R)"
+            >
+              <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15">
+                R
+              </kbd>
+              <RotateCcw className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
+        {/* Bottom-Right: Sleek Compact F1 Digital Speedometer */}
+        <div className="pointer-events-auto rounded-2xl bg-slate-950/82 backdrop-blur-xl border border-white/15 px-4 py-3 shadow-2xl min-w-[156px]">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="font-mono-tech text-3xl font-bold text-white tabular-nums">
+              {speedKmh}
+            </span>
+            <span className="text-[11px] font-mono-tech text-slate-400">KM/H</span>
+          </div>
+
+          <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-75 ${
+                isBoostPadActive
+                  ? 'bg-cyan-400'
+                  : isBoosting
+                    ? 'bg-amber-400'
+                    : 'bg-red-600'
+              }`}
+              style={{
+                width: `${Math.min(100, Math.round((speedKmh / 145) * 100))}%`,
+              }}
+            />
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between gap-2 text-[10px] font-mono-tech text-slate-300">
+            <span className="flex items-center gap-1">
+              <Gauge className="w-3 h-3 text-red-500" />
+              TOP {bestSpeedKmh}
+            </span>
+            <span className="text-slate-400">
+              {discoveredIds.length}/{LANDMARKS.length} STOPS
+            </span>
+          </div>
+
+          {(isBoosting || isBoostPadActive || volleyballScore > 0) && (
+            <div className="mt-1.5 pt-1.5 border-t border-white/10 flex items-center justify-between text-[10px] font-mono-tech">
+              {(isBoostPadActive || isBoosting) && (
+                <span
+                  className={`flex items-center gap-0.5 font-bold ${
+                    isBoostPadActive ? 'text-cyan-400' : 'text-amber-400'
+                  }`}
+                >
                   <Zap className="w-3 h-3" />
-                  DRS
+                  {isBoostPadActive ? 'TURBO PAD' : 'DRS BOOST'}
                 </span>
               )}
               {volleyballScore > 0 && (
-                <span className="flex items-center gap-0.5 text-emerald-400 font-bold">
+                <span className="flex items-center gap-0.5 text-emerald-400 font-bold ml-auto">
                   <Trophy className="w-3 h-3" />
                   {volleyballScore}
                 </span>
               )}
             </div>
-          </div>
-
-          {/* Interactive Island Mini-Map */}
-          <div className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-white/15 shadow-xl overflow-hidden">
-            {/* Stylized NH-44 circuit lines on mini-map */}
-            <svg viewBox="0 0 160 160" className="w-full h-full opacity-45">
-              <rect x="76" y="20" width="8" height="120" fill="#94A3B8" rx="2" />
-              <rect x="30" y="124" width="100" height="8" fill="#94A3B8" rx="2" />
-              <rect x="30" y="30" width="100" height="7" fill="#94A3B8" rx="2" />
-              <rect x="30" y="30" width="8" height="102" fill="#94A3B8" rx="2" />
-              <rect x="122" y="30" width="8" height="102" fill="#94A3B8" rx="2" />
-              <rect x="34" y="88" width="46" height="6" fill="#94A3B8" />
-              <rect x="80" y="70" width="46" height="6" fill="#94A3B8" />
-            </svg>
-
-            {/* Pit-Box Swap mini-map marker */}
-            <button
-              type="button"
-              onClick={() => {
-                requestTeleport([PIT_SWAP_COORDS[0], 0.95, PIT_SWAP_COORDS[1] + 2]);
-                triggerGpRadio('GP: Teleported to Pit-Box Vehicle Swap.');
-              }}
-              onMouseEnter={() => setHoveredMapId('Pit Swap (Ducati ↔ F1)')}
-              onMouseLeave={() => setHoveredMapId(null)}
-              style={{
-                left: mapPct(PIT_SWAP_COORDS[0]),
-                top: mapPct(PIT_SWAP_COORDS[1]),
-              }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45 bg-amber-400 border border-slate-950 hover:scale-150 transition-transform cursor-pointer"
-              title="Teleport to Pit-Box Swap"
-            />
-
-            {/* Voxel Bowling Alley mini-map marker */}
-            <button
-              type="button"
-              onClick={() => {
-                requestTeleport([BOWLING_CENTER[0] - 8, 0.95, BOWLING_CENTER[1]]);
-                triggerGpRadio('GP: Teleported to NH-44 Voxel Bowling Lawn!');
-              }}
-              onMouseEnter={() => setHoveredMapId('Voxel Bowling')}
-              onMouseLeave={() => setHoveredMapId(null)}
-              style={{
-                left: mapPct(BOWLING_CENTER[0]),
-                top: mapPct(BOWLING_CENTER[1]),
-              }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 w-2 h-2 rotate-45 bg-rose-400 border border-slate-950 hover:scale-150 transition-transform cursor-pointer"
-              title="Teleport to Voxel Bowling"
-            />
-
-            {/* 10 Clickable Landmark Dots */}
-            {LANDMARKS.map((lm) => {
-              const visited = discoveredIds.includes(lm.id);
-              return (
-                <button
-                  key={lm.id}
-                  type="button"
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playUiChime();
-                    requestTeleport([lm.coords[0], 0.95, lm.coords[1]]);
-                    triggerGpRadio(`GP: Fast-travelled to ${lm.shortLabel}.`);
-                  }}
-                  onMouseEnter={() => setHoveredMapId(lm.shortLabel)}
-                  onMouseLeave={() => setHoveredMapId(null)}
-                  style={{
-                    left: mapPct(lm.coords[0]),
-                    top: mapPct(lm.coords[1]),
-                    backgroundColor: lm.accentColor,
-                  }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border ${
-                    visited ? 'border-white' : 'border-slate-950'
-                  } hover:scale-150 transition-transform cursor-pointer shadow`}
-                  title={`Teleport to ${lm.shortLabel}`}
-                />
-              );
-            })}
-
-            {/* Live Player Vehicle Dot */}
-            <div
-              style={{
-                left: mapPct(vehicleMapPos[0]),
-                top: mapPct(vehicleMapPos[1]),
-              }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-white ring-2 ring-red-600 shadow pointer-events-none"
-            />
-
-            {/* Mini-map hover label */}
-            <div className="absolute bottom-1 left-1.5 right-1.5 text-center pointer-events-none">
-              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-950/85 text-[9px] font-mono-tech text-slate-200 truncate max-w-full">
-                {hoveredMapId ?? 'CLICK STOP TO WARP'}
-              </span>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

@@ -3,41 +3,55 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
 import {
+  BOWLING_CENTER,
   LANDMARKS,
   PIT_SWAP_COORDS,
   SPAWN_COORDS,
   SPEED_TRAP_COORDS,
 } from '../data/journeyData';
+import {
+  BOOST_STRIPS,
+  ROUNDABOUT_CENTER,
+  STUNT_RAMPS,
+  isOnBridge,
+} from '../world/islandLayout';
 import { useWorldStore } from '../store/useWorldStore';
 import {
   cameraBumpState,
   clearDriveInput,
   driveInput,
+  introCameraState,
   liveVehiclePose,
   shockwaveState,
 } from './inputState';
 import { soundEngine } from './SoundEngine';
 import { VoxelDucati } from '../world/vehicles/VoxelDucati';
 import { VoxelF1Car } from '../world/vehicles/VoxelF1Car';
-import { STUNT_RAMPS } from '../world/interactive/PlaygroundToys';
 
 const _quat = new THREE.Quaternion();
 const _axisY = new THREE.Vector3(0, 1, 0);
 const _camTarget = new THREE.Vector3();
 const _camLook = new THREE.Vector3();
+const _introStartPos = new THREE.Vector3(46, 44, 112);
+const _introStartLook = new THREE.Vector3(0, 3, 6);
 const LOCKED_ROTATIONS: [boolean, boolean, boolean] = [false, false, false];
 
 function getZoneLabel(x: number, z: number): string {
-  if (z > 42 && Math.abs(x) < 16) return 'Pulivendula Spawn · AP 04';
-  if (z < -42 && Math.abs(x) < 28) return 'NIIT University · Neemrana';
-  if (Math.abs(x) < 16 && Math.abs(z - 6) < 11) return 'Scuderia F1 Pit Lane';
-  if (Math.abs(x) < 10 && z >= 14 && z <= 42) return 'NH-44 Speed Straight';
-  if (x > 14 && x < 35 && z > 16 && z < 32) return 'East-South Bowling Lawn';
-  if (x < -16 && z > 16) return 'South-West Tiffin & Dhaba';
-  if (x < -16 && z <= 16) return 'West GenAI & YT Sector';
-  if (x > 16 && z > 14) return 'East-South Coffee Bend';
-  if (x > 16 && z <= 14) return 'East Wealth & Boutique';
-  return 'NH-44 Highway Loop';
+  if (isOnBridge(x, z)) return 'Turquoise River Bridge';
+  if (z > 52 && Math.abs(x) < 18) return 'Pulivendula South · AP 04';
+  if (z < -48 && Math.abs(x) < 30) return 'Aravalli Campus · NIIT';
+  if (Math.hypot(x - ROUNDABOUT_CENTER[0], z - ROUNDABOUT_CENTER[1]) < 21) {
+    return 'Scuderia F1 Roundabout';
+  }
+  if (Math.abs(x) < 12 && z >= 18 && z <= 50) return 'NH-44 Speed Straight';
+  if (Math.hypot(x - BOWLING_CENTER[0], z - (BOWLING_CENTER[1] + 6)) < 16) {
+    return 'Bowling & Dominoes Plaza';
+  }
+  if (x < -18 && z > 18) return 'South-West Tiffin & Dhaba';
+  if (x < -18 && z <= 18) return 'West GenAI & YT Sector';
+  if (x > 18 && z > 18) return 'East-South Coffee Bend';
+  if (x > 18 && z <= 18) return 'East Wealth & Boutique';
+  return 'NH-44 Scenic Circuit';
 }
 
 function createVehicleShadowTexture(): THREE.CanvasTexture {
@@ -47,8 +61,8 @@ function createVehicleShadowTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(64, 64, 12, 64, 64, 60);
-    grad.addColorStop(0, 'rgba(8, 12, 20, 0.58)');
-    grad.addColorStop(0.6, 'rgba(8, 12, 20, 0.28)');
+    grad.addColorStop(0, 'rgba(8, 12, 20, 0.52)');
+    grad.addColorStop(0.6, 'rgba(8, 12, 20, 0.24)');
     grad.addColorStop(1, 'rgba(8, 12, 20, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
@@ -68,6 +82,7 @@ export function VehicleController() {
   const vehicleType = useWorldStore((s) => s.vehicleType);
   const viewMode = useWorldStore((s) => s.viewMode);
   const openDrawerId = useWorldStore((s) => s.openDrawerId);
+  const isMapOpen = useWorldStore((s) => s.isMapOpen);
   const swapBurstNonce = useWorldStore((s) => s.swapBurstNonce);
   const audioMuted = useWorldStore((s) => s.audioMuted);
 
@@ -90,6 +105,8 @@ export function VehicleController() {
   const steerInputRef = useRef(0);
   const brakingRef = useRef(false);
   const boostingRef = useRef(false);
+  const boostPadTimerRef = useRef(0);
+  const boostPadCooldownRef = useRef(0);
   const padProgressRef = useRef(0);
   const activePadRef = useRef<string | null>(null);
   const justClosedPadRef = useRef<string | null>(null);
@@ -126,14 +143,16 @@ export function VehicleController() {
   }, [audioMuted]);
 
   useEffect(() => {
-    if (openDrawerId || viewMode === '2d') {
+    if (openDrawerId || isMapOpen || viewMode === '2d') {
       clearDriveInput();
     }
-  }, [openDrawerId, viewMode]);
+  }, [openDrawerId, isMapOpen, viewMode]);
 
-  // Keyboard listener (WASD / Arrows / Shift / Space / H / R / Enter / Esc)
   useEffect(() => {
-    const unlock = () => soundEngine.unlock();
+    const unlock = () => {
+      soundEngine.unlock();
+      introCameraState.active = false;
+    };
 
     const onKeyDown = (e: KeyboardEvent) => {
       unlock();
@@ -148,6 +167,11 @@ export function VehicleController() {
       const state = useWorldStore.getState();
 
       if (e.code === 'Escape') {
+        if (state.isMapOpen) {
+          state.setMapOpen(false);
+          clearDriveInput();
+          return;
+        }
         if (state.openDrawerId) {
           state.closeDrawer();
           clearDriveInput();
@@ -157,6 +181,13 @@ export function VehicleController() {
 
       if (state.viewMode === '2d') return;
 
+      if (e.code === 'KeyM' && !e.repeat) {
+        e.preventDefault();
+        soundEngine.playUiChime();
+        state.toggleMapOpen();
+        return;
+      }
+
       if (e.code === 'KeyR') {
         e.preventDefault();
         state.triggerReset();
@@ -164,7 +195,7 @@ export function VehicleController() {
       }
 
       if (e.code === 'Enter') {
-        if (!state.openDrawerId && state.activePadId) {
+        if (!state.openDrawerId && !state.isMapOpen && state.activePadId) {
           e.preventDefault();
           soundEngine.playUiChime();
           justClosedPadRef.current = state.activePadId;
@@ -173,7 +204,7 @@ export function VehicleController() {
         return;
       }
 
-      if (state.openDrawerId) return;
+      if (state.openDrawerId || state.isMapOpen) return;
 
       if (e.code === 'KeyH' && !e.repeat) {
         soundEngine.playHorn(state.vehicleType);
@@ -276,6 +307,7 @@ export function VehicleController() {
     // Atomic Reset to Spawn inside physics loop
     if (store.resetNonce !== prevResetNonceRef.current) {
       prevResetNonceRef.current = store.resetNonce;
+      introCameraState.active = false;
       body.setTranslation(
         { x: SPAWN_COORDS[0], y: SPAWN_COORDS[1], z: SPAWN_COORDS[2] },
         true,
@@ -286,15 +318,17 @@ export function VehicleController() {
       body.setRotation(_quat, true);
       speedScalarRef.current = 0;
       prevFwdSpeedRef.current = 0;
+      boostPadTimerRef.current = 0;
       padProgressRef.current = 0;
       justClosedPadRef.current = null;
       store.setPadState(null, 0);
       store.triggerGpRadio('GP: Reset to Pulivendula Courtyard (AP 04).');
     }
 
-    // Atomic Teleport from Mini-map inside physics loop
+    // Atomic Teleport inside physics loop
     if (store.teleportTarget) {
       const [tx, ty, tz] = store.teleportTarget;
+      introCameraState.active = false;
       body.setTranslation({ x: tx, y: ty, z: tz }, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       yawRef.current = 0;
@@ -302,34 +336,53 @@ export function VehicleController() {
       body.setRotation(_quat, true);
       speedScalarRef.current = 0;
       prevFwdSpeedRef.current = 0;
+      boostPadTimerRef.current = 0;
       justClosedPadRef.current = null;
       padProgressRef.current = 0;
       store.clearTeleport();
     }
 
-    const isDrivingPaused = store.viewMode === '2d' || store.openDrawerId !== null;
+    const isDrivingPaused =
+      store.viewMode === '2d' ||
+      store.openDrawerId !== null ||
+      store.isMapOpen;
 
     if (speedTrapCooldownRef.current > 0) speedTrapCooldownRef.current -= dt;
     if (rampCooldownRef.current > 0) rampCooldownRef.current -= dt;
+    if (boostPadTimerRef.current > 0) boostPadTimerRef.current -= dt;
+    if (boostPadCooldownRef.current > 0) boostPadCooldownRef.current -= dt;
 
-    // 1. Read & apply driving physics
+    // 1. Driving Physics
     const linvel = body.linvel();
     const pos = body.translation();
 
-    // Safety floor/ceiling clamp (allows high stunt ramp jumps up to y = 12!)
     if (pos.y < 0.25 || pos.y > 14) {
       body.setTranslation({ x: pos.x, y: 0.65, z: pos.z }, true);
       body.setLinvel({ x: linvel.x, y: 0, z: linvel.z }, true);
     }
 
+    // Embedded Boost Strip detection
+    if (!isDrivingPaused && boostPadCooldownRef.current <= 0) {
+      for (const bs of BOOST_STRIPS) {
+        if (Math.hypot(pos.x - bs.x, pos.z - bs.z) < 2.6) {
+          boostPadCooldownRef.current = 1.8;
+          boostPadTimerRef.current = 1.5;
+          soundEngine.playBoostWhoosh();
+          store.triggerGpRadio('GP: Turbo boost strip hit! Maximum speed engaged!');
+          break;
+        }
+      }
+    }
+
+    const isBoostPadActive = !isDrivingPaused && boostPadTimerRef.current > 0;
     const forwardInput = isDrivingPaused ? false : driveInput.forward;
     const backwardInput = isDrivingPaused ? false : driveInput.backward;
     const leftInput = isDrivingPaused ? false : driveInput.left;
     const rightInput = isDrivingPaused ? false : driveInput.right;
     const boostInput =
       !isDrivingPaused &&
-      driveInput.boost &&
-      (forwardInput || Math.abs(speedScalarRef.current) > 2);
+      (isBoostPadActive ||
+        (driveInput.boost && (forwardInput || Math.abs(speedScalarRef.current) > 2)));
     const brakeInput = isDrivingPaused ? true : driveInput.brake;
 
     if (boostInput && !boostingRef.current) {
@@ -350,11 +403,19 @@ export function VehicleController() {
     let latSpeed = linvel.x * rightX + linvel.z * rightZ;
 
     const baseMaxSpeed = store.vehicleType === 'f1' ? 27.5 : 24.0;
-    const maxSpeed = boostInput ? baseMaxSpeed * 1.42 : baseMaxSpeed;
-    const accelRate = (store.vehicleType === 'f1' ? 36 : 31) * (boostInput ? 1.45 : 1);
+    const maxSpeed = isBoostPadActive
+      ? baseMaxSpeed * 1.52
+      : boostInput
+        ? baseMaxSpeed * 1.42
+        : baseMaxSpeed;
+    const accelRate =
+      (store.vehicleType === 'f1' ? 36 : 31) *
+      (isBoostPadActive ? 1.8 : boostInput ? 1.45 : 1);
     const reverseMax = 12;
 
-    if (forwardInput) {
+    if (isBoostPadActive && fwdSpeed < maxSpeed * 0.92) {
+      fwdSpeed = Math.max(fwdSpeed + accelRate * 1.4 * dt, baseMaxSpeed * 1.15);
+    } else if (forwardInput) {
       fwdSpeed += accelRate * dt;
     } else if (backwardInput) {
       fwdSpeed -= accelRate * 0.85 * dt;
@@ -391,10 +452,9 @@ export function VehicleController() {
     const outVz = newFwdZ * fwdSpeed + newRightZ * latSpeed;
     let outVy = linvel.y;
 
-    // Stunt ramp launch assist when cresting a ramp at speed
     if (rampCooldownRef.current <= 0 && speedMag > 10) {
       for (const ramp of STUNT_RAMPS) {
-        if (Math.hypot(pos.x - ramp.x, pos.z - ramp.z) < 2.3 && pos.y > 0.72) {
+        if (Math.hypot(pos.x - ramp.x, pos.z - ramp.z) < 2.4 && pos.y > 0.72) {
           rampCooldownRef.current = 0.75;
           outVy = Math.max(outVy, 8.8 + speedMag * 0.22);
           soundEngine.playRampJump();
@@ -413,9 +473,8 @@ export function VehicleController() {
 
     speedScalarRef.current = fwdSpeed;
     const kmh = Math.hypot(outVx, outVz) * 3.4;
-    const isAirborne = pos.y > 0.9;
+    const isAirborne = pos.y > 1.05 && !isOnBridge(pos.x, pos.z);
 
-    // Detect landing from a ramp jump -> squash & stretch bounce
     if (wasAirborneRef.current && !isAirborne && pos.y < 0.78) {
       squashYRef.current = 0.8;
       squashVelRef.current = 2.6;
@@ -423,7 +482,6 @@ export function VehicleController() {
     }
     wasAirborneRef.current = isAirborne;
 
-    // Spring-damper for squash-and-stretch
     const springForce = (1 - squashYRef.current) * 85;
     squashVelRef.current = (squashVelRef.current + springForce * dt) * Math.exp(-10 * dt);
     squashYRef.current = THREE.MathUtils.clamp(
@@ -432,7 +490,7 @@ export function VehicleController() {
       1.18,
     );
 
-    // 2. Visual suspension lean, pitch, airborne nose angle & contact shadow
+    // 2. Visual suspension lean, pitch & contact shadow
     if (visualGroupRef.current) {
       const targetRoll =
         steerRaw *
@@ -472,8 +530,9 @@ export function VehicleController() {
     }
 
     if (contactShadowRef.current) {
-      const heightAboveGround = Math.max(0, pos.y - 0.54);
-      contactShadowRef.current.position.y = 0.032 - pos.y;
+      const groundFloor = isOnBridge(pos.x, pos.z) ? Math.max(0.03, pos.y - 0.56) : 0.036;
+      const heightAboveGround = Math.max(0, pos.y - groundFloor - 0.52);
+      contactShadowRef.current.position.y = groundFloor - pos.y;
       const shadowScale = Math.max(0.55, 1 - heightAboveGround * 0.12);
       contactShadowRef.current.scale.set(
         (store.vehicleType === 'f1' ? 2.4 : 1.5) * shadowScale,
@@ -481,10 +540,10 @@ export function VehicleController() {
         1,
       );
       const mat = contactShadowRef.current.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.max(0.18, 0.65 - heightAboveGround * 0.12);
+      mat.opacity = Math.max(0.18, 0.58 - heightAboveGround * 0.12);
     }
 
-    // 3. Shared live pose + sound
+    // 3. Live Pose & Sound
     liveVehiclePose.x = pos.x;
     liveVehiclePose.y = pos.y;
     liveVehiclePose.z = pos.z;
@@ -494,6 +553,7 @@ export function VehicleController() {
     liveVehiclePose.vz = outVz;
     liveVehiclePose.isDrifting = brakeInput && speedMag > 4;
     liveVehiclePose.isBoosting = boostInput;
+    liveVehiclePose.isBoostPadActive = isBoostPadActive;
     liveVehiclePose.isAirborne = isAirborne;
 
     soundEngine.updateEngine(
@@ -503,61 +563,86 @@ export function VehicleController() {
       store.viewMode === '3d',
     );
 
-    // 4. Camera follow with velocity look-ahead, dynamic FOV & bump shake
+    // 4. Camera Swoop Intro (2.2s) -> Smooth Chase Follow + Velocity Look-Ahead + Dynamic FOV
     if (store.viewMode === '3d') {
-      const zoomScale = store.openDrawerId
-        ? 0.78
-        : boostInput
-          ? 1.14
-          : 1.0;
-      const offset = 20 * zoomScale;
-      const lookShiftX = store.openDrawerId ? 2.2 : 0;
-
-      const targetLeadX = THREE.MathUtils.clamp(outVx * 0.16, -4.2, 4.2);
-      const targetLeadZ = THREE.MathUtils.clamp(outVz * 0.16, -4.2, 4.2);
-      lookAheadRef.current.lerp(
-        _camLook.set(targetLeadX, 0, targetLeadZ),
-        1 - Math.exp(-5.0 * dt),
-      );
-
-      let shakeX = 0;
-      let shakeY = 0;
-      if (cameraBumpState.intensity > 0.005) {
-        shakeX = (Math.random() - 0.5) * cameraBumpState.intensity;
-        shakeY = (Math.random() - 0.5) * cameraBumpState.intensity;
-        cameraBumpState.intensity *= Math.exp(-14 * dt);
+      if (introCameraState.active) {
+        introCameraState.elapsed += dt;
+        const rawT = Math.min(1, introCameraState.elapsed / 2.2);
+        const ease = 1 - Math.pow(1 - rawT, 3);
+        _camTarget.set(pos.x + 20, pos.y + 20, pos.z + 20);
+        camera.position.lerpVectors(_introStartPos, _camTarget, ease);
+        _camLook.lerpVectors(
+          _introStartLook,
+          new THREE.Vector3(pos.x, pos.y + 0.75, pos.z),
+          ease,
+        );
+        camera.lookAt(_camLook);
+        if (rawT >= 1) {
+          introCameraState.active = false;
+        }
       } else {
-        cameraBumpState.intensity = 0;
-      }
+        const zoomScale = store.openDrawerId
+          ? 0.78
+          : isBoostPadActive
+            ? 1.18
+            : boostInput
+              ? 1.12
+              : 1.0;
+        const offset = 20 * zoomScale;
+        const lookShiftX = store.openDrawerId ? 2.2 : 0;
 
-      _camTarget.set(
-        pos.x + lookAheadRef.current.x + offset + shakeX,
-        pos.y + offset + shakeY,
-        pos.z + lookAheadRef.current.z + offset,
-      );
-      camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * dt));
+        const targetLeadX = THREE.MathUtils.clamp(outVx * 0.16, -4.2, 4.2);
+        const targetLeadZ = THREE.MathUtils.clamp(outVz * 0.16, -4.2, 4.2);
+        lookAheadRef.current.lerp(
+          _camLook.set(targetLeadX, 0, targetLeadZ),
+          1 - Math.exp(-5.0 * dt),
+        );
 
-      _camLook.set(
-        pos.x + lookAheadRef.current.x + lookShiftX,
-        pos.y + 0.75,
-        pos.z + lookAheadRef.current.z,
-      );
-      camera.lookAt(_camLook);
+        let shakeX = 0;
+        let shakeY = 0;
+        if (cameraBumpState.intensity > 0.005) {
+          shakeX = (Math.random() - 0.5) * cameraBumpState.intensity;
+          shakeY = (Math.random() - 0.5) * cameraBumpState.intensity;
+          cameraBumpState.intensity *= Math.exp(-14 * dt);
+        } else {
+          cameraBumpState.intensity = 0;
+        }
 
-      if (camera instanceof THREE.PerspectiveCamera) {
-        const targetFov = store.openDrawerId ? 28 : boostInput ? 34 : 30;
-        if (Math.abs(camera.fov - targetFov) > 0.03) {
-          camera.fov = THREE.MathUtils.lerp(
-            camera.fov,
-            targetFov,
-            1 - Math.exp(-6 * dt),
-          );
-          camera.updateProjectionMatrix();
+        _camTarget.set(
+          pos.x + lookAheadRef.current.x + offset + shakeX,
+          pos.y + offset + shakeY,
+          pos.z + lookAheadRef.current.z + offset,
+        );
+        camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * dt));
+
+        _camLook.set(
+          pos.x + lookAheadRef.current.x + lookShiftX,
+          pos.y + 0.75,
+          pos.z + lookAheadRef.current.z,
+        );
+        camera.lookAt(_camLook);
+
+        if (camera instanceof THREE.PerspectiveCamera) {
+          const targetFov = store.openDrawerId
+            ? 28
+            : isBoostPadActive
+              ? 35
+              : boostInput
+                ? 33.5
+                : 30;
+          if (Math.abs(camera.fov - targetFov) > 0.03) {
+            camera.fov = THREE.MathUtils.lerp(
+              camera.fov,
+              targetFov,
+              1 - Math.exp(-6 * dt),
+            );
+            camera.updateProjectionMatrix();
+          }
         }
       }
     }
 
-    // 5. Speed Trap Detection at [0, 18]
+    // 5. Speed Trap Detection at [0, 22]
     if (
       speedTrapCooldownRef.current <= 0 &&
       Math.abs(pos.x - SPEED_TRAP_COORDS[0]) < 5.2 &&
@@ -569,7 +654,7 @@ export function VehicleController() {
       soundEngine.playUiChime();
     }
 
-    // 6. Landmark Pull-Off Pads & GP Radio Proximity
+    // 6. Landmark Pull-Off Pads & GP Radio
     let foundPad: string | null = null;
     for (const lm of LANDMARKS) {
       const dist = Math.hypot(pos.x - lm.coords[0], pos.z - lm.coords[1]);
@@ -586,7 +671,7 @@ export function VehicleController() {
       }
     }
 
-    if (foundPad && !store.openDrawerId) {
+    if (foundPad && !store.openDrawerId && !store.isMapOpen) {
       if (activePadRef.current !== foundPad) {
         activePadRef.current = foundPad;
         padProgressRef.current = 0;
@@ -607,7 +692,7 @@ export function VehicleController() {
       padProgressRef.current = Math.max(0, padProgressRef.current - dt * 2.2);
     }
 
-    // 7. Pit-Box Vehicle Swap Bay at [-9.5, 6]
+    // 7. Pit-Box Swap Bay at [-16.8, 4]
     const pitDist = Math.hypot(
       pos.x - PIT_SWAP_COORDS[0],
       pos.z - PIT_SWAP_COORDS[1],
@@ -615,7 +700,7 @@ export function VehicleController() {
     if (pitDist > 4.0) {
       justSwappedOnPitRef.current = false;
     }
-    if (pitDist < 3.2 && !justSwappedOnPitRef.current && !store.openDrawerId) {
+    if (pitDist < 3.2 && !justSwappedOnPitRef.current && !store.openDrawerId && !store.isMapOpen) {
       pitProgressRef.current = Math.min(1, pitProgressRef.current + dt / 0.8);
       if (pitProgressRef.current >= 1) {
         pitProgressRef.current = 0;
@@ -662,8 +747,10 @@ export function VehicleController() {
       store.setTelemetry({
         speedKmh: kmh,
         isBoosting: boostInput,
+        isBoostPadActive,
         x: pos.x,
         z: pos.z,
+        yaw: yawRef.current,
       });
       store.setActiveZone(getZoneLabel(pos.x, pos.z));
       store.setPadState(activePadRef.current, padProgressRef.current);
@@ -691,7 +778,7 @@ export function VehicleController() {
           soundEngine.playObstacleThud(strength);
           cameraBumpState.intensity = Math.max(
             cameraBumpState.intensity,
-            0.22 * strength,
+            0.24 * strength,
           );
         }
       }}
@@ -703,7 +790,6 @@ export function VehicleController() {
         restitution={0.2}
       />
 
-      {/* Soft ground contact shadow directly beneath vehicle */}
       <mesh
         ref={contactShadowRef}
         position={[0, -0.48, 0]}
@@ -713,7 +799,7 @@ export function VehicleController() {
         <meshBasicMaterial
           map={shadowTex}
           transparent
-          opacity={0.6}
+          opacity={0.58}
           depthWrite={false}
         />
       </mesh>

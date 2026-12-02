@@ -4,6 +4,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
 import { useWorldStore } from '../store/useWorldStore';
 import { liveVehiclePose } from '../engine/inputState';
+import { buildVoxelGeometry, MATTE_VOXEL_MATERIAL, type VoxelBox } from '../engine/voxelBuilder';
 import { IslandBase } from './IslandBase';
 import { VehicleController } from '../engine/VehicleController';
 import { DrivingEffects } from '../engine/DrivingEffects';
@@ -16,41 +17,102 @@ import { FoodPitStops } from './landmarks/FoodPitStops';
 import { NiitVolleyballArena } from './landmarks/NiitVolleyballArena';
 import { ProjectBillboards } from './landmarks/ProjectBillboards';
 
+// Warm Golden-Hour Studio Lighting with cool-lavender/blue shadow fill (never muddy black)
 const DAY_PALETTE = {
-  bg: new THREE.Color('#87CEEB'),
-  fog: new THREE.Color('#FCEAD2'),
-  sun: new THREE.Color('#FFF6E3'),
-  hemiSky: new THREE.Color('#93D5F2'),
-  hemiGround: new THREE.Color('#F7DFC2'),
-  sunIntensity: 2.35,
-  hemiIntensity: 1.0,
-  ambientIntensity: 0.44,
-  sunOffset: new THREE.Vector3(24, 34, 18),
+  bg: new THREE.Color('#95D6F0'),
+  fog: new THREE.Color('#FCECD6'),
+  sun: new THREE.Color('#FFF0D4'),
+  hemiSky: new THREE.Color('#FFF5E4'),
+  hemiGround: new THREE.Color('#6C7AA1'),
+  sunIntensity: 2.1,
+  hemiIntensity: 1.15,
+  ambientIntensity: 0.24,
+  sunOffset: new THREE.Vector3(26, 36, 20),
 };
 
 const SUNSET_PALETTE = {
-  bg: new THREE.Color('#FDBA74'),
-  fog: new THREE.Color('#FED7AA'),
+  bg: new THREE.Color('#E07A5F'),
+  fog: new THREE.Color('#F4A261'),
   sun: new THREE.Color('#FB923C'),
   hemiSky: new THREE.Color('#FDBA74'),
-  hemiGround: new THREE.Color('#9A3412'),
-  sunIntensity: 2.1,
-  hemiIntensity: 0.82,
-  ambientIntensity: 0.38,
-  sunOffset: new THREE.Vector3(34, 16, 22),
+  hemiGround: new THREE.Color('#5B3E6B'),
+  sunIntensity: 1.95,
+  hemiIntensity: 0.92,
+  ambientIntensity: 0.22,
+  sunOffset: new THREE.Vector3(36, 16, 22),
 };
 
 const NIGHT_PALETTE = {
-  bg: new THREE.Color('#0B1120'),
-  fog: new THREE.Color('#111C33'),
+  bg: new THREE.Color('#080E1E'),
+  fog: new THREE.Color('#0E1730'),
   sun: new THREE.Color('#93C5FD'),
-  hemiSky: new THREE.Color('#1E3A8A'),
-  hemiGround: new THREE.Color('#0F172A'),
-  sunIntensity: 0.98,
-  hemiIntensity: 0.65,
-  ambientIntensity: 0.36,
+  hemiSky: new THREE.Color('#28407A'),
+  hemiGround: new THREE.Color('#16213E'),
+  sunIntensity: 0.95,
+  hemiIntensity: 0.72,
+  ambientIntensity: 0.28,
   sunOffset: new THREE.Vector3(-22, 30, 18),
 };
+
+function VoxelClouds() {
+  const timeOfDay = useWorldStore((s) => s.timeOfDay);
+  const cloudsRef = useRef<THREE.Group>(null);
+
+  const cloudSeeds = useMemo(
+    () => [
+      { x: -75, y: 33, z: -55, scale: 1.15, speed: 0.65 },
+      { x: -20, y: 36, z: -70, scale: 0.95, speed: 0.5 },
+      { x: 45, y: 34, z: -48, scale: 1.25, speed: 0.72 },
+      { x: -68, y: 35, z: 12, scale: 1.0, speed: 0.58 },
+      { x: 12, y: 37, z: 8, scale: 1.1, speed: 0.48 },
+      { x: 74, y: 33, z: 24, scale: 0.9, speed: 0.62 },
+      { x: -45, y: 34, z: 62, scale: 1.2, speed: 0.54 },
+      { x: 35, y: 36, z: 72, scale: 1.0, speed: 0.66 },
+      { x: 85, y: 35, z: -12, scale: 1.15, speed: 0.52 },
+    ],
+    [],
+  );
+
+  const cloudGeo = useMemo(() => {
+    const boxes: VoxelBox[] = [
+      { x: 0, y: 0, z: 0, w: 6.4, h: 1.6, d: 3.4, color: '#FFFFFF' },
+      { x: -1.6, y: 1.1, z: 0.2, w: 3.2, h: 1.4, d: 2.6, color: '#FFFDF9' },
+      { x: 1.4, y: 0.9, z: -0.2, w: 2.8, h: 1.1, d: 2.4, color: '#F8FAFC' },
+    ];
+    return buildVoxelGeometry(boxes);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cloudGeo.dispose();
+    };
+  }, [cloudGeo]);
+
+  useFrame((_, delta) => {
+    if (!cloudsRef.current) return;
+    const dt = Math.min(delta, 0.05);
+    cloudsRef.current.children.forEach((c, idx) => {
+      c.position.x += cloudSeeds[idx].speed * dt;
+      if (c.position.x > 115) c.position.x = -115;
+    });
+  });
+
+  if (timeOfDay === 'night') return null;
+
+  return (
+    <group ref={cloudsRef}>
+      {cloudSeeds.map((c, idx) => (
+        <mesh
+          key={idx}
+          geometry={cloudGeo}
+          material={MATTE_VOXEL_MATERIAL}
+          position={[c.x, c.y, c.z]}
+          scale={c.scale}
+        />
+      ))}
+    </group>
+  );
+}
 
 function LightingRig() {
   const timeOfDay = useWorldStore((s) => s.timeOfDay);
@@ -61,7 +123,7 @@ function LightingRig() {
   const fogRef = useRef<THREE.Fog>(null);
 
   const sunTarget = useMemo(() => new THREE.Object3D(), []);
-  const currentSunOffset = useRef(new THREE.Vector3(24, 34, 18));
+  const currentSunOffset = useRef(new THREE.Vector3(26, 36, 20));
 
   useEffect(() => {
     if (dirLightRef.current) {
@@ -124,27 +186,27 @@ function LightingRig() {
 
   return (
     <>
-      <color ref={bgColorRef} attach="background" args={['#87CEEB']} />
-      <fog ref={fogRef} attach="fog" args={['#FCEAD2', 64, 198]} />
+      <color ref={bgColorRef} attach="background" args={['#95D6F0']} />
+      <fog ref={fogRef} attach="fog" args={['#FCECD6', 72, 225]} />
       <primitive object={sunTarget} />
-      <ambientLight ref={ambientRef} intensity={0.44} />
+      <ambientLight ref={ambientRef} intensity={0.24} />
       <hemisphereLight
         ref={hemiLightRef}
-        args={['#93D5F2', '#F7DFC2', 1.0]}
+        args={['#FFF5E4', '#6C7AA1', 1.15]}
       />
       <directionalLight
         ref={dirLightRef}
-        position={[24, 34, 74]}
-        intensity={2.35}
+        position={[26, 36, 84]}
+        intensity={2.1}
         castShadow
         shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0005}
+        shadow-bias={-0.0004}
         shadow-camera-near={4}
-        shadow-camera-far={130}
-        shadow-camera-left={-34}
-        shadow-camera-right={34}
-        shadow-camera-top={34}
-        shadow-camera-bottom={-34}
+        shadow-camera-far={140}
+        shadow-camera-left={-38}
+        shadow-camera-right={38}
+        shadow-camera-top={38}
+        shadow-camera-bottom={-38}
       />
     </>
   );
@@ -158,18 +220,19 @@ export function SceneWorld() {
         dpr={[1, 1.5]}
         camera={{
           fov: 30,
-          position: [20, 20, 76],
+          position: [46, 44, 112],
           near: 0.5,
-          far: 450,
+          far: 480,
         }}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.04,
+          toneMappingExposure: 1.05,
         }}
       >
         <LightingRig />
+        <VoxelClouds />
         <Suspense fallback={null}>
           <Physics gravity={[0, -24, 0]}>
             <IslandBase />

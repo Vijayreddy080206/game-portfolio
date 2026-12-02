@@ -19,20 +19,26 @@ export const driveInput: DriveInputState = {
 export const liveVehiclePose = {
   x: 0,
   y: 0.95,
-  z: 56,
+  z: 64,
   yaw: 0,
   speedKmh: 0,
   vx: 0,
   vz: 0,
   isDrifting: false,
   isBoosting: false,
+  isBoostPadActive: false,
   isAirborne: false,
+};
+
+export const introCameraState = {
+  active: true,
+  elapsed: 0,
 };
 
 export const shockwaveState = {
   nonce: 0,
   x: 0,
-  z: 56,
+  z: 64,
   time: -10,
 };
 

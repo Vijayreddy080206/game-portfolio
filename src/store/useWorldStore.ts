@@ -11,11 +11,13 @@ interface WorldState {
   speedKmh: number;
   bestSpeedKmh: number;
   isBoosting: boolean;
+  isBoostPadActive: boolean;
   activeZone: string;
   activePadId: string | null;
   padProgress: number;
   pitSwapProgress: number;
   openDrawerId: string | null;
+  isMapOpen: boolean;
   gpRadioMessage: string | null;
   gpRadioId: number;
   volleyballScore: number;
@@ -26,17 +28,22 @@ interface WorldState {
   hasDriven: boolean;
   discoveredIds: string[];
   vehicleMapPos: [number, number];
+  vehicleMapYaw: number;
 
   setViewMode: (mode: ViewMode) => void;
   setVehicleType: (type: VehicleType) => void;
   toggleVehicleType: () => void;
   cycleTimeOfDay: () => void;
   setTimeOfDay: (tod: TimeOfDay) => void;
+  toggleMapOpen: () => void;
+  setMapOpen: (open: boolean) => void;
   setTelemetry: (payload: {
     speedKmh: number;
     isBoosting: boolean;
+    isBoostPadActive: boolean;
     x: number;
     z: number;
+    yaw: number;
   }) => void;
   recordSpeedTrap: (speedKmh: number) => void;
   setActiveZone: (zone: string) => void;
@@ -62,12 +69,14 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   speedKmh: 0,
   bestSpeedKmh: 0,
   isBoosting: false,
-  activeZone: 'Pulivendula Spawn · AP 04',
+  isBoostPadActive: false,
+  activeZone: 'Pulivendula South · AP 04',
   activePadId: null,
   padProgress: 0,
   pitSwapProgress: 0,
   openDrawerId: null,
-  gpRadioMessage: 'GP: Welcome to NH-44 Island, Vijay. Smash the letters ahead and explore!',
+  isMapOpen: false,
+  gpRadioMessage: 'GP: Welcome to NH-44 Island, Vijay! Smash VIJAY ahead or press [M] for Tactical Map.',
   gpRadioId: 1,
   volleyballScore: 0,
   teleportTarget: null,
@@ -76,9 +85,10 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   audioMuted: false,
   hasDriven: false,
   discoveredIds: [],
-  vehicleMapPos: [0, 56],
+  vehicleMapPos: [0, 64],
+  vehicleMapYaw: 0,
 
-  setViewMode: (viewMode) => set({ viewMode }),
+  setViewMode: (viewMode) => set({ viewMode, isMapOpen: false }),
   setVehicleType: (vehicleType) => set({ vehicleType }),
   toggleVehicleType: () =>
     set((s) => ({
@@ -95,22 +105,29 @@ export const useWorldStore = create<WorldState>((set, get) => ({
             : 'day',
     })),
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
+  toggleMapOpen: () => set((s) => ({ isMapOpen: !s.isMapOpen })),
+  setMapOpen: (isMapOpen) => set({ isMapOpen }),
 
-  setTelemetry: ({ speedKmh, isBoosting, x, z }) => {
+  setTelemetry: ({ speedKmh, isBoosting, isBoostPadActive, x, z, yaw }) => {
     const state = get();
     const rounded = Math.round(speedKmh);
     const dx = Math.abs(x - state.vehicleMapPos[0]);
     const dz = Math.abs(z - state.vehicleMapPos[1]);
+    const dyaw = Math.abs(yaw - state.vehicleMapYaw);
     if (
       rounded !== state.speedKmh ||
       isBoosting !== state.isBoosting ||
-      dx > 0.35 ||
-      dz > 0.35
+      isBoostPadActive !== state.isBoostPadActive ||
+      dx > 0.3 ||
+      dz > 0.3 ||
+      dyaw > 0.06
     ) {
       set({
         speedKmh: rounded,
         isBoosting,
+        isBoostPadActive,
         vehicleMapPos: [x, z],
+        vehicleMapYaw: yaw,
       });
     }
   },
@@ -157,6 +174,7 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   openDrawer: (id) =>
     set((s) => ({
       openDrawerId: id,
+      isMapOpen: false,
       discoveredIds: s.discoveredIds.includes(id)
         ? s.discoveredIds
         : [...s.discoveredIds, id],
@@ -179,12 +197,13 @@ export const useWorldStore = create<WorldState>((set, get) => ({
       gpRadioId: s.gpRadioId + 1,
     })),
 
-  requestTeleport: (teleportTarget) => set({ teleportTarget }),
+  requestTeleport: (teleportTarget) => set({ teleportTarget, isMapOpen: false }),
   clearTeleport: () => set({ teleportTarget: null }),
   triggerReset: () =>
     set((s) => ({
       resetNonce: s.resetNonce + 1,
       openDrawerId: null,
+      isMapOpen: false,
     })),
   triggerSwapBurst: () =>
     set((s) => ({ swapBurstNonce: s.swapBurstNonce + 1 })),
